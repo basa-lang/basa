@@ -43,6 +43,8 @@ The model adds one promotion step between `dev` and `main`. That step gives the 
 
 The model needs branch protection and CI on the first push. A direct commit to `main` is a policy violation, not only a style issue.
 
+GitHub does not offer branch protection for a private repository on the Free plan. Until the plan supports protection or the repository becomes public, the pull request flow is a process rule, not an enforced control.
+
 The release workflow does not yet make sure that a stable tag is on `main` or that a release candidate tag is on `staging`. Add that guard before the first public release.
 
 ## Links
