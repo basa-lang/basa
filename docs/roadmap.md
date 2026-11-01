@@ -27,12 +27,12 @@ The order is:
 | Work | Status | Notes |
 |---|---|---|
 | Documentation knowledge base | Done | Root files, `docs/` structure, and decision records |
-| Public Go API | Planned | `pkg/basa` with `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, an opaque `Value`, and public errors |
-| Test levels and CI expansion | Planned | Smoke to release verification, staticcheck, gosec, markdownlint, race with cgo, benchmarks |
+| Public Go API | Implemented on `dev`, not released | `pkg/basa` with `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, an opaque `Value`, public errors, tests, benchmarks, and fuzz coverage |
+| Test levels and CI expansion | In progress | Public API tests and fuzzing are in. Staticcheck, gosec, markdownlint CI, and race with cgo are still planned. |
 | Branch strategy | Defined | `main`, `dev`, `staging`, and temporary work branches |
 | Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish |
 
-The public API is experimental until implementation version 1.0. The first version of the API will cover the stateful engine, the stateless helpers, `Compile`, `Program`, `Result`, the opaque `Value`, and public errors. A later slice can add host functions and a value inspection API. See [embedding.md](embedding.md) for the planned shape.
+The public API is experimental until implementation version 1.0. The first API slice is implemented on the development branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, the opaque `Value`, public errors, and limits. A later slice can add host functions and deeper value inspection. See [embedding.md](embedding.md) for the API.
 
 ## 4. Phase 1: language core
 
@@ -62,7 +62,7 @@ The order can change if user evidence shows a different need. A feature that add
 | Editor syntax highlighting | Make the language easier to read | A grammar file for common editors |
 | Source-to-source compiler to Python | Offer a bridge for users who move beyond Basa | Reuses the lexer, parser, and checker |
 
-The playground is not a server-side interpreter. User programs can consume CPU and memory by design. The playground must use process isolation with OS memory and time limits, or a browser sandbox. See [embedding.md](embedding.md) section 3.
+The playground is not a server-side interpreter. User programs can consume CPU and memory by design. The playground must use process isolation with OS memory and time limits, or a browser sandbox. See [embedding.md](embedding.md) section 4.
 
 ## 6. Phase 3: ecosystem and frameworks
 
@@ -110,7 +110,7 @@ A feature that cannot meet these steps stays out of the language.
 | Language specification | Version 1.0, frozen |
 | Reference implementation | Version 0.1.0, tree-walking interpreter |
 | Documentation | Knowledge base is complete. Markdown lint and link checks run locally. CI enforcement is planned. |
-| Public API | Planned, not available |
-| Test and CI expansion | Planned |
+| Public API | Implemented on the development branch, not released |
+| Test and CI expansion | In progress |
 | Language features | Version 1.0 is deliberately small. Phase 1 lists the proposed order. |
 | Frameworks | Not started. They wait for a stable language and ecosystem. |

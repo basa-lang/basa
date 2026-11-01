@@ -2,8 +2,11 @@ package basa
 
 import (
 	"bufio"
+	"errors"
 	"io"
+	"reflect"
 	"strings"
+	"sync"
 )
 
 type stdio struct {
@@ -11,17 +14,54 @@ type stdio struct {
 	writer   io.Writer
 	writeErr error
 	readErr  error
+	discard  bool
+}
+
+var (
+	overlongInputOnce sync.Once
+	overlongInputLine string
+)
+
+// overlongLine returns the shared sentinel for an input line above
+// MaxInputBytes. It is built once, and only if a caller actually exceeds the
+// limit.
+func overlongLine() string {
+	overlongInputOnce.Do(func() {
+		overlongInputLine = strings.Repeat("x", MaxInputBytes+1)
+	})
+
+	return overlongInputLine
 }
 
 func newStdIO(config Config) *stdio {
 	var reader *bufio.Reader
-	if config.Stdin != nil {
+	if !isNilInterface(config.Stdin) {
 		reader = bufio.NewReader(config.Stdin)
+	}
+
+	var writer io.Writer
+	if !isNilInterface(config.Stdout) {
+		writer = config.Stdout
 	}
 
 	return &stdio{
 		reader: reader,
-		writer: config.Stdout,
+		writer: writer,
+	}
+}
+
+func isNilInterface(value any) bool {
+	if value == nil {
+		return true
+	}
+
+	reflected := reflect.ValueOf(value)
+
+	switch reflected.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return reflected.IsNil()
+	default:
+		return false
 	}
 }
 
@@ -30,7 +70,26 @@ func (s *stdio) Write(text string) {
 		return
 	}
 
-	_, s.writeErr = io.WriteString(s.writer, text)
+	written, err := io.WriteString(s.writer, text)
+
+	if err == nil && written != len(text) {
+		err = io.ErrShortWrite
+	}
+
+	s.writeErr = err
+}
+
+// WriteLine appends a newline. Small lines stay in one write so the adapter
+// does not split them. Large lines avoid a second copy. A writer can still
+// accept part of a line before it fails.
+func (s *stdio) WriteLine(text string) {
+	if len(text) <= 4096 {
+		s.Write(text + "\n")
+		return
+	}
+
+	s.Write(text)
+	s.Write("\n")
 }
 
 func (s *stdio) WriteError() error {
@@ -42,51 +101,67 @@ func (s *stdio) ReadError() error {
 }
 
 // ReadLine returns one line without its trailing LF or CRLF. It bounds the
-// accumulated line so a host reader cannot force an unbounded allocation. An
-// overlong line becomes a sentinel of MaxInputBytes+1 characters. The
-// interpreter rejects that sentinel with the documented tanya limit.
+// accumulated line so a host reader cannot force an unbounded allocation.
+// An overlong line returns a sentinel of MaxInputBytes+1 characters and leaves
+// the rest of the stream unread. The interpreter rejects the sentinel with the
+// documented tanya limit. Create a new Engine after an input limit error.
 func (s *stdio) ReadLine() (string, bool) {
-	if s.reader == nil {
+	if s.reader == nil || s.discard || s.readErr != nil {
 		return "", false
 	}
 
+	chunk, err := s.reader.ReadSlice('\n')
+
+	if err == bufio.ErrBufferFull && len(chunk) == 0 {
+		s.readErr = io.ErrNoProgress
+		return "", false
+	}
+
+	if err == nil {
+		line := strings.TrimSuffix(string(chunk), "\n")
+		line = strings.TrimSuffix(line, "\r")
+
+		if len(line) > MaxInputBytes {
+			s.discard = true
+			return overlongLine(), true
+		}
+
+		return line, true
+	}
+
+	if !errors.Is(err, io.EOF) && err != bufio.ErrBufferFull && s.readErr == nil {
+		s.readErr = err
+	}
+
 	var builder strings.Builder
+	_, _ = builder.Write(chunk)
 
-	for {
-		chunk, err := s.reader.ReadSlice('\n')
+	for err == bufio.ErrBufferFull {
+		chunk, err = s.reader.ReadSlice('\n')
 
-		if err != nil && err != io.EOF && err != bufio.ErrBufferFull && s.readErr == nil {
-			s.readErr = err
-		}
-
-		// Leave room for a trailing LF or CRLF terminator.
-		if builder.Len()+len(chunk) > MaxInputBytes+2 {
-			for err == bufio.ErrBufferFull {
-				_, err = s.reader.ReadSlice('\n')
-			}
-
-			if err != nil && err != io.EOF && s.readErr == nil {
-				s.readErr = err
-			}
-
-			return strings.Repeat("x", MaxInputBytes+1), true
-		}
-
-		_, _ = builder.Write(chunk)
-
-		if err == nil {
-			break
-		}
-
-		if err == bufio.ErrBufferFull {
-			continue
-		}
-
-		if builder.Len() == 0 {
+		if err == bufio.ErrBufferFull && len(chunk) == 0 {
+			s.readErr = io.ErrNoProgress
 			return "", false
 		}
 
-		break
+		if err != nil && !errors.Is(err, io.EOF) && err != bufio.ErrBufferFull && s.readErr == nil {
+			s.readErr = err
+		}
+
+		if builder.Len()+len(chunk) > MaxInputBytes+2 {
+			s.discard = true
+			return overlongLine(), true
+		}
+
+		_, _ = builder.Write(chunk)
+	}
+
+	if err != nil && !errors.Is(err, io.EOF) && s.readErr == nil {
+		s.readErr = err
+	}
+
+	if builder.Len() == 0 {
+		return "", false
 	}
 
 	line := builder.String()
@@ -94,7 +169,8 @@ func (s *stdio) ReadLine() (string, bool) {
 	line = strings.TrimSuffix(line, "\r")
 
 	if len(line) > MaxInputBytes {
-		return strings.Repeat("x", MaxInputBytes+1), true
+		s.discard = true
+		return overlongLine(), true
 	}
 
 	return line, true

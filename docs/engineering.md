@@ -50,8 +50,9 @@ Type `keluar` or `exit` to leave the REPL.
 |---|---|
 | `cmd/basa/` | CLI, REPL, file handling, signals, and exit codes |
 | `internal/` | Lexer, parser, checker, interpreter, AST, values, errors, and built-ins |
+| `pkg/basa/` | Public in-process API, tests, benchmarks, and fuzz target |
 | `examples/` | Runnable Basa programs |
-| `tests/` | Black-box conformance tests, fuzz targets, and testdata |
+| `tests/` | Conformance and fuzz tests, and testdata |
 | `scripts/` | Release tag validator, docs link checker, and tests |
 | `docs/` | Public knowledge base |
 | `.github/` | CI, release workflow, and Dependabot |
@@ -76,7 +77,7 @@ Every change follows this order:
 Commands:
 
 ```sh
-gofmt -w cmd internal tests
+gofmt -w cmd internal pkg tests
 go vet ./...
 go test ./...
 go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
@@ -204,7 +205,7 @@ Release checklist:
 
 The `.github/workflows/release.yml` workflow has three parts:
 
-1. Validation. A read-only matrix runs vetting and normal and shuffled tests on Go 1.22, Go 1.27.3, and the current stable toolchain across Linux and Windows. Formatting, tag validation, fuzzing, and the SIGPIPE test run on Linux with the stable toolchain. `govulncheck` runs on the stable and pinned toolchains.
+1. Validation. A read-only matrix runs vetting and normal and shuffled tests on Go 1.22, Go 1.27.3, and the current stable toolchain across Linux and Windows. Formatting, fuzzing, and the SIGPIPE test run on Linux with the stable toolchain. The pinned build job validates the tag. `govulncheck` runs on the stable and pinned toolchains.
 2. Build. A job with read-only contents plus OIDC and attestation permissions uses pinned Go 1.27.3. It builds `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, and `windows/amd64`. It injects the version and runs a version smoke test. It packages each target with `LICENSE`, `README.md`, and `examples/`. It writes `BUILDINFO.txt` and `SHA256SUMS`, then creates build provenance attestations.
 3. Publish. A separate job receives `contents: write`. It makes sure that the tag, the HEAD commit, the workflow commit, and the remote tag match. It makes sure that each file matches `SHA256SUMS`. Then it creates a draft release, uploads the assets, and publishes the release. If a release already exists, the job makes it a draft first.
 

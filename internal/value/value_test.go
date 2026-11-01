@@ -82,6 +82,74 @@ func TestEqualNestedLists(t *testing.T) {
 	}
 }
 
+func TestEqualFlatListScalars(t *testing.T) {
+	left := &List{Elements: []Value{1.0, "satu", true, Null, Nothing}}
+	right := &List{Elements: []Value{1.0, "satu", true, Null, Nothing}}
+
+	if !Equal(left, right) {
+		t.Fatal("equal flat lists were reported as different")
+	}
+
+	right.Elements[4] = Null
+
+	if Equal(left, right) {
+		t.Fatal("a flat list containing nothing was reported equal to null")
+	}
+}
+
+func TestEqualNestedNothing(t *testing.T) {
+	left := &List{Elements: []Value{&List{Elements: []Value{Nothing}}}}
+	right := &List{Elements: []Value{&List{Elements: []Value{Nothing}}}}
+
+	if !Equal(left, right) {
+		t.Fatal("nested nothing values were reported as different")
+	}
+
+	right.Elements[0].(*List).Elements[0] = Null
+
+	if Equal(left, right) {
+		t.Fatal("nested nothing was reported equal to null")
+	}
+}
+
+func TestEqualNilListElements(t *testing.T) {
+	var nilList *List
+
+	left := &List{Elements: []Value{nilList, 1.0}}
+	right := &List{Elements: []Value{nilList, 1.0}}
+
+	if !Equal(left, right) {
+		t.Fatal("equal lists with nil elements were reported as different")
+	}
+
+	right.Elements[0] = &List{}
+
+	if Equal(left, right) {
+		t.Fatal("a nil element was reported equal to an empty list")
+	}
+
+	if !Equal(nilList, nilList) {
+		t.Fatal("a nil list was reported different from itself")
+	}
+
+	if Equal(nilList, &List{}) {
+		t.Fatal("a nil list was reported equal to an empty list")
+	}
+
+	if display := Display(&List{Elements: []Value{nilList}}, false); display != "[[...]]" {
+		t.Fatalf("unexpected nil-list display: %q", display)
+	}
+}
+
+func TestEqualFlatAndNestedBoundary(t *testing.T) {
+	flat := &List{Elements: []Value{1.0, 2.0}}
+	nested := &List{Elements: []Value{1.0, &List{Elements: []Value{2.0}}}}
+
+	if Equal(flat, nested) || Equal(nested, flat) {
+		t.Fatal("a flat list and a nested list were reported equal")
+	}
+}
+
 func TestCycleSafeDisplayAndEquality(t *testing.T) {
 	list := &List{}
 	list.Elements = []Value{list}

@@ -1,7 +1,9 @@
 # 0006. Public Go API
 
-- Status: Accepted
+- Status: Superseded by [0007](0007-public-api-contract.md)
 - Date: 2026-11-01
+
+This record proposed the public API. [0007](0007-public-api-contract.md) defines the implemented contract and replaces the proposed details below.
 
 ## Context
 
@@ -32,5 +34,5 @@ Version 0.1.0 does not provide this API.
 
 ## Links
 
-- [../embedding.md](../embedding.md) section 4
+- [../embedding.md](../embedding.md) section 2
 - [../architecture.md](../architecture.md) section 9

@@ -1,6 +1,8 @@
 package basa
 
 import (
+	"sync/atomic"
+
 	"github.com/basa-lang/basa/internal/ast"
 	"github.com/basa-lang/basa/internal/checker"
 	"github.com/basa-lang/basa/internal/lexer"
@@ -13,9 +15,13 @@ type Program struct {
 	source   string
 	filename string
 	ast      *ast.Program
+	id       uint64
 }
 
-// Filename returns the file name used in diagnostics.
+var nextProgramID atomic.Uint64
+
+// Filename returns the file name used in diagnostics. The name is host-supplied
+// text. Escape it before terminal or log use.
 func (p *Program) Filename() string {
 	if p == nil {
 		return ""
@@ -24,7 +30,8 @@ func (p *Program) Filename() string {
 	return p.filename
 }
 
-// Source returns the program source.
+// Source returns the program source. The source is untrusted text. Escape it
+// before terminal or log use.
 func (p *Program) Source() string {
 	if p == nil {
 		return ""
@@ -50,6 +57,7 @@ func Compile(source, filename string) (*Program, error) {
 		source:   source,
 		filename: filename,
 		ast:      parsed,
+		id:       nextProgramID.Add(1),
 	}, nil
 }
 

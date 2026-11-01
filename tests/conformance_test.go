@@ -387,6 +387,26 @@ print(f(1))`,
 			output: "1\n",
 		},
 		{
+			name: "parameter type mismatch",
+			source: `fungsi f(a: number) { }
+f("s")`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "Parameter \"a\" pada fungsi f harus number, bukan string",
+		},
+		{
+			name: "null parameter type mismatch",
+			source: `fungsi f(a: number) { }
+f(null)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "harus number, bukan null",
+		},
+		{
+			name: "parameter type match",
+			source: `fungsi f(a: number) { print(a) }
+f(7)`,
+			output: "7\n",
+		},
+		{
 			name:   "teks null",
 			source: `print(teks(null))`,
 			output: "null\n",

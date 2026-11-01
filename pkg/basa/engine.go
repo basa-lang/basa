@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/basa-lang/basa/internal/ast"
+	"github.com/basa-lang/basa/internal/basaerr"
 	"github.com/basa-lang/basa/internal/checker"
 	"github.com/basa-lang/basa/internal/interpreter"
 )
@@ -11,16 +12,32 @@ import (
 // Engine runs Basa programs. It keeps global variables and functions across
 // runs. A later run can replace a global or a function, as in the REPL.
 //
+// One Engine is one trust boundary. It owns its globals, functions, and
+// streams, including buffered input. Do not share an Engine across mutually
+// untrusted programs, tenants, or requests. Create a new Engine for each trust
+// boundary.
+//
 // An Engine is not safe for concurrent use. A failed run can leave partial
-// state. Create a new Engine when a session must start clean.
+// state. Create a new Engine when a session must start clean. Do not copy an
+// Engine value: a copy shares the same interpreter, state, and streams.
 type Engine struct {
-	interpreter *interpreter.Interpreter
+	interpreter        *interpreter.Interpreter
+	stateLimit         int
+	cachedProgramID    uint64
+	cachedStateVersion int
+	hasCachedCheck     bool
 }
 
-// NewEngine creates an engine from config. A negative StepLimit is invalid.
+// NewEngine creates an engine from config. A negative StepLimit or StateLimit
+// is invalid.
 func NewEngine(config Config) (*Engine, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
+	}
+
+	stateLimit := config.StateLimit
+	if stateLimit == 0 {
+		stateLimit = MaxEngineStateUnits
 	}
 
 	ioStream := newStdIO(config)
@@ -30,11 +47,14 @@ func NewEngine(config Config) (*Engine, error) {
 
 	return &Engine{
 		interpreter: penafsir,
+		stateLimit:  stateLimit,
 	}, nil
 }
 
-// Run runs a compiled program on the engine. It re-checks the program against
-// the current engine state before execution.
+// Run runs a compiled program on the engine. It checks the program against the
+// current engine state before execution and caches a successful check for that
+// Program. It rechecks after the checker-visible state changes. RunSource clears
+// the cache.
 func (e *Engine) Run(program *Program) (Result, error) {
 	if err := e.ready(); err != nil {
 		return Result{}, err
@@ -46,7 +66,7 @@ func (e *Engine) Run(program *Program) (Result, error) {
 			"Buat Program dengan Compile.")
 	}
 
-	return e.runAST(program.ast, program.filename)
+	return e.runAST(program.ast, program.filename, program.id, true)
 }
 
 // RunSource parses and checks source against the current engine state, then
@@ -57,39 +77,85 @@ func (e *Engine) RunSource(source, filename string) (Result, error) {
 		return Result{}, err
 	}
 
+	// A source run never reuses a compiled-program check. Invalidate the
+	// single-entry cache even if parsing or checking fails, so the documented
+	// cache lifetime is clear.
+	e.cachedProgramID = 0
+	e.hasCachedCheck = false
+
+	if err := e.stateLimitError(filename); err != nil {
+		return Result{}, err
+	}
+
 	parsed, err := parseSource(source, filename)
 	if err != nil {
 		return Result{}, convertError(err)
 	}
 
-	return e.runAST(parsed, filename)
+	return e.runAST(parsed, filename, 0, false)
 }
 
-func (e *Engine) runAST(program *ast.Program, filename string) (Result, error) {
-	globals := e.interpreter.Globals()
-	functions := e.interpreter.Functions()
-
-	if engineStateExceeds(globals, functions, MaxEngineStateUnits) {
-		return Result{}, newUsageError(
-			fmt.Sprintf("Status Engine terlalu besar (batas %d unit simbol).", MaxEngineStateUnits),
-			"Buat Engine baru atau kurangi global dan fungsi.")
+func (e *Engine) stateLimitError(filename string) error {
+	if e.interpreter.StateUnits() <= e.stateLimit {
+		return nil
 	}
 
-	options := checker.Options{
-		InitialGlobals:       globals,
-		InitialFunctions:     functions,
-		AllowGlobalRedeclare: true,
-		AllowFunctionReplace: true,
+	basaError := newUsageError(
+		fmt.Sprintf("Status Engine terlalu besar (batas %d unit simbol).", e.stateLimit),
+		"Buat Engine baru.")
+	basaError.File = basaerr.Sanitize(filename)
+	return basaError
+}
+
+func (e *Engine) runAST(program *ast.Program, filename string, programID uint64, cacheable bool) (Result, error) {
+	if err := e.stateLimitError(filename); err != nil {
+		return Result{}, err
 	}
 
-	if err := checker.New(program, options, filename).Check(); err != nil {
-		return Result{}, convertError(err)
+	stateVersion := e.interpreter.StateVersion()
+	cacheHit := cacheable &&
+		e.hasCachedCheck &&
+		e.cachedProgramID == programID &&
+		e.cachedStateVersion == stateVersion
+
+	if !cacheHit {
+		options := checker.Options{
+			InitialGlobals:       e.interpreter.Globals(),
+			InitialFunctions:     e.interpreter.Functions(),
+			AllowGlobalRedeclare: true,
+			AllowFunctionReplace: true,
+		}
+
+		if err := checker.New(program, options, filename).Check(); err != nil {
+			return Result{}, convertError(err)
+		}
+
+		if cacheable {
+			e.cachedProgramID = programID
+			e.cachedStateVersion = stateVersion
+			e.hasCachedCheck = true
+		} else {
+			e.cachedProgramID = 0
+			e.hasCachedCheck = false
+		}
 	}
+
+	globalsVersion := e.interpreter.GlobalsVersion()
 
 	e.interpreter.SetFile(filename)
 	result, err := e.interpreter.Run(program)
 	if err != nil {
 		return Result{}, convertError(err)
+	}
+
+	// Function registration can change the state version without changing any
+	// global name or type. The checker already saw those function signatures,
+	// so the successful check remains valid.
+	if cacheable &&
+		e.hasCachedCheck &&
+		e.cachedProgramID == programID &&
+		e.interpreter.GlobalsVersion() == globalsVersion {
+		e.cachedStateVersion = e.interpreter.StateVersion()
 	}
 
 	return Result{Value: wrapValue(result)}, nil
@@ -103,28 +169,6 @@ func (e *Engine) ready() error {
 	}
 
 	return nil
-}
-
-func engineStateExceeds(globals map[string]string, functions map[string][]ast.Param, limit int) bool {
-	return engineStateUnits(globals, functions) > limit
-}
-
-func engineStateUnits(globals map[string]string, functions map[string][]ast.Param) int {
-	units := len(globals) + len(functions)
-
-	for name := range globals {
-		units += len(name)
-	}
-
-	for name, params := range functions {
-		units += len(name)
-
-		for _, param := range params {
-			units += len(param.Name)
-		}
-	}
-
-	return units
 }
 
 // Run creates a new engine, runs source once, and returns the result.

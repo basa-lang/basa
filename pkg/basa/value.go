@@ -31,7 +31,8 @@ func (v Value) Type() string {
 	return value.TypeName(v.inner)
 }
 
-// Display returns the value in the same form that tampilkan uses.
+// Display returns the value in the same form that tampilkan uses. A string
+// value can contain raw program text. Escape it before terminal or log use.
 func (v Value) Display() string {
 	if v.inner == nil {
 		return ""
@@ -51,7 +52,8 @@ func (v Value) AsNumber() (float64, bool) {
 	return number, ok
 }
 
-// AsString returns the string and true when the value is a string.
+// AsString returns the string and true when the value is a string. The string
+// can contain raw program text. Escape it before terminal or log use.
 func (v Value) AsString() (string, bool) {
 	text, ok := v.inner.(string)
 	return text, ok

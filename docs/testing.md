@@ -24,12 +24,12 @@ This document explains how the project tests Basa. It covers the test levels, th
 | CLI and REPL | Prove arguments, exit codes, streams, and session state | `go test ./cmd/basa` | Yes |
 | File and encoding | Prove UTF-8, BOM, line endings, and file type rejection | `cmd/basa` tests | Yes |
 | Resource and security | Prove that limits hold and error output hides string and list values | Conformance and CLI tests | Yes |
-| Fuzz | Search for panics and hangs | Four fuzz targets | Yes, short runs |
+| Fuzz | Search for panics and hangs | Five fuzz targets | Yes, short runs |
 | Static analysis | Find suspicious code and known vulnerabilities | `gofmt`, `go vet`, `govulncheck` | Yes |
 | Cross-platform build | Prove that every documented target compiles | Five `go build` commands | Yes on Linux |
 | Race | Find data races | `go test -race ./...` | No, the default build does not enable cgo (the Go mechanism for calling C code) |
-| Performance | Measure time and memory on known cases | Manual runs | No |
-| Public API | Prove the planned Go API | Not available yet | No |
+| Performance | Measure time and memory on known cases | `go test -bench=. ./pkg/basa` | No |
+| Public API | Prove the public Go API | `go test ./pkg/basa` and `FuzzPublicAPI` | Yes |
 | Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Local gate |
 | Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
 
@@ -37,7 +37,7 @@ This document explains how the project tests Basa. It covers the test levels, th
 
 ### 3.1 Smoke
 
-The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects a test version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
+The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects the release version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
 
 ### 3.2 Syntax and grammar
 
@@ -52,6 +52,7 @@ Unit tests live next to the package they test. They cover:
 - Value display, equality, copying, type names, and number parsing.
 - Error formatting, caret placement, sanitization, and truncation.
 - Interpreter behavior that is easier to test in the package than through the CLI.
+- Checker redeclaration, function replacement, parameter type checks, name conflicts, and borrowed initial-state maps.
 - File opening on Unix, including FIFO rejection without a block.
 
 ### 3.4 Conformance
@@ -116,7 +117,7 @@ See [design.md](design.md) section 8 for the limit rules.
 
 ### 3.8 Fuzz
 
-The project has four fuzz targets:
+The project has five fuzz targets:
 
 | Target | Input | Focus |
 |---|---|---|
@@ -124,6 +125,7 @@ The project has four fuzz targets:
 | `FuzzInterpreter` | Source text and bounded input lines | Interpreter panics, write failures, and step limits |
 | `FuzzInterpreterRanges` | Small literal range bounds | Range construction and iteration |
 | `FuzzFormat` | Error text and source text | Diagnostic formatting and caret placement |
+| `FuzzPublicAPI` | Source text and bounded input | Public API panics, error type, and limits |
 
 Commands:
 
@@ -132,15 +134,16 @@ go test ./tests -run=^$ -fuzz='^FuzzLexerParserChecker$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzInterpreter$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzInterpreterRanges$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=10s
+go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s
 ```
 
-The interpreter target uses bounded stdin, a writer that can fail, and a step limit. The range target accepts only small literal endpoints so a generated input cannot spend minutes building a large list.
+The interpreter target uses bounded stdin, a writer that can fail, and a step limit. The range target accepts only small literal endpoints so a generated input cannot spend minutes building a large list. The public API target uses a bounded source, a bounded input, a step limit, and a deadline. It also runs two stateful `Engine.RunSource` passes to cover state accumulation. It checks that every returned error is `*basa.Error`.
 
 ### 3.9 Static analysis
 
 | Tool | Status | Command |
 |---|---|---|
-| `gofmt` | Required | `gofmt -l cmd internal tests` |
+| `gofmt` | Required | `gofmt -l cmd internal pkg tests` |
 | `go vet` | Required | `go vet ./...` |
 | `govulncheck` | Required in CI | `govulncheck ./...` |
 | `staticcheck` | Planned | `staticcheck ./...` |
@@ -182,11 +185,50 @@ There is no automated performance gate yet. Manual measurements cover:
 - A REPL session near the work limit.
 - A recursive function near the call depth limit.
 
+The main public API benchmarks in `pkg/basa` are below. The package also benchmarks one-shot runs, function state, and buffered output. The last recorded run on 2026-11-02 used Go 1.27.3 on Windows amd64 with an AMD Ryzen 7 5800H:
+
+```sh
+go test -run=^$ -bench=. -benchmem -cpu=1 -count=3 ./pkg/basa
+```
+
+| Benchmark | Observed median | Allocations |
+|---|---|---|
+| `BenchmarkCompile` | 9.3 µs | 82 |
+| `BenchmarkRunProgram` | 3.7 µs | 29 |
+| `BenchmarkRunProgramSimple` | 241 ns | 3 |
+| `BenchmarkLargeEngineState` | 2.3 µs | 19 |
+| `BenchmarkLargeStateCachedRun` | 210 ns | 3 |
+| `BenchmarkOutputLargeString` | 125 µs | 3 |
+| `BenchmarkPanjangRepeated` | 24 µs | 205 |
+| `BenchmarkValueListEqual` | 5.4 µs | 0 |
+| `BenchmarkValueListDisplay` | 75 µs | 1 |
+
+`BenchmarkLargeEngineState` starts with 1,000 global variables. `BenchmarkValueListEqual` compares two 1,000-element lists. `BenchmarkValueListDisplay` displays a 1,000-element list. `BenchmarkPanjangRepeated` measures 100 `panjang` calls on one 100,000-byte string. `BenchmarkOutputLargeString` prints a 1 MiB string to a writer that copies each write. These numbers are a local reference, not a release gate.
+
 A performance claim in a document must name the command, the input, and the observed result. Do not use an adjective as a measurement.
 
 ### 3.13 Public API
 
-The public Go API is planned and is not available in version 0.1.0. When the API is available, it will need external tests from a separate package. The tests will cover the stateful `Engine`, the stateless helpers, `Compile` and `Run`, `Result`, the opaque `Value`, limits, deadline, and error mapping.
+The public Go API is available on the development branch in `pkg/basa`. Most tests live in an external package, `basa_test`. Internal tests cover unexported cache, IO, and state helpers. The tests cover:
+
+- `Compile`, `Run`, `Engine.Run`, and `Engine.RunSource`.
+- State across runs, global and function replacement, parameter type checks, and type changes.
+- `Result` and the opaque `Value`, including list views and equality.
+- Public errors, error kinds, positions, diagnostics, and sanitization.
+- Source, input, step, deadline, and engine state limits.
+- Check-cache identity and invalidation, including clearing the compiled-program cache after a `RunSource` call. A parse or check failure clears it too.
+- Bounded input, CRLF, EOF, read failures, write failures, and typed-nil streams.
+- Concurrent use of one `Program` on separate engines.
+
+The package also has examples, benchmarks, and `FuzzPublicAPI`. Run:
+
+```sh
+go test ./pkg/basa
+go test -run=^$ -bench=. -benchmem ./pkg/basa
+go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s
+```
+
+The package does not verify the race safety of an `Engine`, because an `Engine` is documented as not safe for concurrent use. A `Program` is safe to reuse across engines.
 
 ### 3.14 Documentation
 
@@ -231,7 +273,7 @@ The current CI matrix:
 |---|---|---|---|
 | Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. |
 | Vulnerability scan | Linux | stable | `govulncheck` v1.9.0 |
-| Short fuzz | Linux, Windows | stable | Four targets, 10 seconds each |
+| Short fuzz | Linux, Windows | stable | Five targets, 10 seconds each |
 
 Formatting, the tag validator, cross-builds, and the SIGPIPE check run only on Linux with the stable toolchain.
 
@@ -239,11 +281,13 @@ The release verification adds Go 1.27.3 and the release build gates. See [engine
 
 ## 5. Coverage
 
-The project does not enforce a coverage threshold. The last recorded run on 2026-11-01 reported 82.9 percent statement coverage with:
+The project does not enforce a coverage threshold. The last recorded run on 2026-11-02 reported 84.6 percent statement coverage for the module and 93.3 percent for `pkg/basa`. Run:
 
 ```sh
 go test ./... -coverpkg=./... -coverprofile=coverage.out
 go tool cover -func=coverage.out
+go test ./pkg/basa -coverpkg=./pkg/basa -coverprofile=pkg_coverage.out
+go tool cover -func=pkg_coverage.out
 ```
 
 Coverage must not replace a behavior test. A high number can hide an untested error path.
@@ -253,8 +297,8 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 | Gap | Reason | Action |
 |---|---|---|
 | Race detector | cgo and a C compiler are absent on the development host | Run it on a host with a C compiler or in CI with cgo enabled |
-| Public API tests | The API is planned | Add them with `pkg/basa` |
-| Automated performance gate | No benchmark suite yet | Add benchmarks when the hot paths are stable |
+| Public API depth | The first API slice has no host functions or deep value inspection | Add them in a later slice |
+| Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate when the hot paths are stable |
 | Markdown lint in CI | Planned for the testing milestone | Add a docs job with a pinned Node.js version |
 | Link check in CI | Planned for the testing milestone | Add a relative link check to the docs job |
 

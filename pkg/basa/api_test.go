@@ -171,6 +171,28 @@ func TestEngineFunctionAcrossRuns(t *testing.T) {
 	}
 }
 
+func TestEngineFunctionParameterTypeAcrossRuns(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("fungsi f(a: number) { }", "one.basa"); err != nil {
+		t.Fatalf("declare function: %v", err)
+	}
+
+	_, err = engine.RunSource(`f("s")`, "two.basa")
+	basaError := requireError(t, err, basa.KindSemantic)
+
+	if !strings.Contains(basaError.Message, "harus number") {
+		t.Fatalf("unexpected parameter message: %q", basaError.Message)
+	}
+
+	if basaError.File != "two.basa" {
+		t.Fatalf("call-site error file = %q, want two.basa", basaError.File)
+	}
+}
+
 func TestEngineReplacesGlobalAndFunction(t *testing.T) {
 	engine, err := basa.NewEngine(basa.Config{})
 	if err != nil {
@@ -319,6 +341,14 @@ func TestErrors(t *testing.T) {
 		_, err := basa.Compile(source, "syntax.basa")
 		basaError := requireError(t, err, basa.KindSyntax)
 
+		if basaError.Line != 1 || basaError.Column <= 0 || basaError.EndColumn <= basaError.Column {
+			t.Fatalf("unexpected position: line=%d column=%d end=%d", basaError.Line, basaError.Column, basaError.EndColumn)
+		}
+
+		if basaError.Suggestion == "" {
+			t.Fatal("expected a suggestion")
+		}
+
 		if basaError.Correction == "" {
 			t.Fatal("expected a correction")
 		}
@@ -359,8 +389,9 @@ func TestErrors(t *testing.T) {
 			t.Fatalf("unexpected usage file: %q", basaError.File)
 		}
 
-		if basaError.Diagnostic(source) != basaError.Message {
-			t.Fatal("usage diagnostic must be the message")
+		diagnostic := basaError.Diagnostic(source)
+		if !strings.Contains(diagnostic, basaError.Message) || !strings.Contains(diagnostic, "Saran:") {
+			t.Fatalf("unexpected usage diagnostic: %q", diagnostic)
 		}
 	})
 }
@@ -406,11 +437,29 @@ func TestInputTooLong(t *testing.T) {
 	}
 }
 
+func TestInputTooLongNumber(t *testing.T) {
+	input := strings.Repeat("x", basa.MaxInputBytes+1) + "\n"
+	_, _, err := runSource(t, `tanyaAngka("")`, input, basa.Config{})
+	basaError := requireError(t, err, basa.KindRuntime)
+
+	if !strings.Contains(basaError.Message, "terlalu panjang") {
+		t.Fatalf("unexpected numeric input limit message: %q", basaError.Message)
+	}
+}
+
 func TestInputExactLimit(t *testing.T) {
 	input := strings.Repeat("x", basa.MaxInputBytes) + "\n"
 	_, _, err := runSource(t, `simpan x = tanya("")`, input, basa.Config{})
 	if err != nil {
 		t.Fatalf("exact input limit: %v", err)
+	}
+}
+
+func TestInputExactLimitCRLF(t *testing.T) {
+	input := strings.Repeat("x", basa.MaxInputBytes) + "\r\n"
+	_, _, err := runSource(t, `simpan x = tanya("")`, input, basa.Config{})
+	if err != nil {
+		t.Fatalf("exact input limit with CRLF: %v", err)
 	}
 }
 
@@ -600,6 +649,11 @@ func TestNilAndInvalidInputs(t *testing.T) {
 		requireError(t, err, basa.KindUsage)
 	})
 
+	t.Run("negative state limit", func(t *testing.T) {
+		_, err := basa.NewEngine(basa.Config{StateLimit: -1})
+		requireError(t, err, basa.KindUsage)
+	})
+
 	t.Run("nil engine", func(t *testing.T) {
 		var engine *basa.Engine
 		_, err := engine.Run(nil)
@@ -660,6 +714,441 @@ func TestNilAndInvalidInputs(t *testing.T) {
 			t.Fatal("empty program must produce no value")
 		}
 	})
+}
+
+func TestResultTrailingDeclarations(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+	}{
+		{name: "function", source: "1\nfungsi f() { }"},
+		{name: "variable", source: "1\nsimpan x = 2"},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			result, err := basa.Run(test.source, "trailing.basa", basa.Config{})
+			if err != nil {
+				t.Fatalf("run: %v", err)
+			}
+
+			if !result.Value.IsNothing() {
+				t.Fatalf("expected no value, got %q", result.Value.Display())
+			}
+		})
+	}
+}
+
+func TestFunctionErrorUsesDefiningFile(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	definition := "fungsi gagal() {\n  1 / 0\n}"
+
+	if _, err := engine.RunSource(definition, "one.basa"); err != nil {
+		t.Fatalf("declare function: %v", err)
+	}
+
+	_, err = engine.RunSource("gagal()", "two.basa")
+	basaError := requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "one.basa" {
+		t.Fatalf("expected the defining file, got %q", basaError.File)
+	}
+
+	if basaError.Line != 2 {
+		t.Fatalf("expected line 2, got %d", basaError.Line)
+	}
+
+	if !strings.Contains(basaError.Diagnostic(definition), "1 / 0") {
+		t.Fatalf("diagnostic does not use the defining source: %q", basaError.Diagnostic(definition))
+	}
+
+	if _, err := engine.RunSource(definition, "replacement.basa"); err != nil {
+		t.Fatalf("replace function: %v", err)
+	}
+
+	_, err = engine.RunSource("gagal()", "caller.basa")
+	basaError = requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "replacement.basa" || basaError.Line != 2 {
+		t.Fatalf("replacement file attribution = %q:%d", basaError.File, basaError.Line)
+	}
+
+	if _, err := engine.RunSource("fungsi gagal(n: number) {\n  n / 0\n}", "signature.basa"); err != nil {
+		t.Fatalf("replace signature: %v", err)
+	}
+
+	_, err = engine.RunSource("gagal(1)", "caller.basa")
+	basaError = requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "signature.basa" || basaError.Line != 2 {
+		t.Fatalf("signature replacement file attribution = %q:%d", basaError.File, basaError.Line)
+	}
+
+	_, err = engine.RunSource("1 / 0", "three.basa")
+	basaError = requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "three.basa" {
+		t.Fatalf("caller file was not restored, got %q", basaError.File)
+	}
+
+	emptyEngine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new empty engine: %v", err)
+	}
+
+	if _, err := emptyEngine.RunSource("fungsi kosong() {\n  1 / 0\n}", ""); err != nil {
+		t.Fatalf("declare unnamed function: %v", err)
+	}
+
+	_, err = emptyEngine.RunSource("kosong()", "caller.basa")
+	basaError = requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "" {
+		t.Fatalf("expected an empty defining file, got %q", basaError.File)
+	}
+
+	nested, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new nested engine: %v", err)
+	}
+
+	if _, err := nested.RunSource("fungsi dalam() {\n  1 / 0\n}", "b.basa"); err != nil {
+		t.Fatalf("declare nested function: %v", err)
+	}
+
+	if _, err := nested.RunSource("fungsi luar() {\n  dalam()\n}", "a.basa"); err != nil {
+		t.Fatalf("declare outer function: %v", err)
+	}
+
+	_, err = nested.RunSource("luar()", "c.basa")
+	basaError = requireError(t, err, basa.KindRuntime)
+
+	if basaError.File != "b.basa" {
+		t.Fatalf("expected the nested defining file, got %q", basaError.File)
+	}
+}
+
+func TestFunctionReadsInitialGlobal(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan x = 1", "one.basa"); err != nil {
+		t.Fatalf("global: %v", err)
+	}
+
+	result, err := engine.RunSource("fungsi f() { kembalikan x }\nf()", "two.basa")
+	if err != nil {
+		t.Fatalf("function: %v", err)
+	}
+
+	number, ok := result.Value.AsNumber()
+	if !ok || number != 1 {
+		t.Fatalf("expected 1, got %q", result.Value.Display())
+	}
+}
+
+func TestTypeChangesAcrossRuns(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan x: number = 1", "one.basa"); err != nil {
+		t.Fatalf("number global: %v", err)
+	}
+
+	if _, err := engine.RunSource(`simpan x: string = "a"`, "two.basa"); err != nil {
+		t.Fatalf("string global: %v", err)
+	}
+
+	result, err := engine.RunSource("x", "three.basa")
+	if err != nil {
+		t.Fatalf("read global: %v", err)
+	}
+
+	text, ok := result.Value.AsString()
+	if !ok || text != "a" {
+		t.Fatalf("expected a, got %q", result.Value.Display())
+	}
+}
+
+func TestStateLimitBoundary(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{StateLimit: 2})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan x = 1", "one.basa"); err != nil {
+		t.Fatalf("exact boundary: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan y = 1", "two.basa"); err != nil {
+		t.Fatalf("overshoot run: %v", err)
+	}
+
+	_, err = engine.RunSource("1", "three.basa")
+	requireError(t, err, basa.KindUsage)
+}
+
+func TestStateLimitFileSanitized(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{StateLimit: 10})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan nama_panjang = 1", "one.basa"); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+
+	_, err = engine.RunSource("1", "bad\x1b.basa")
+	basaError := requireError(t, err, basa.KindUsage)
+
+	if strings.ContainsRune(basaError.File, '\x1b') {
+		t.Fatalf("state-limit file contains a raw escape: %q", basaError.File)
+	}
+}
+
+func TestEngineStateLimit(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{StateLimit: 10})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	if _, err := engine.RunSource("simpan nama_panjang = 1", "one.basa"); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+
+	_, err = engine.RunSource("1", "two.basa")
+	basaError := requireError(t, err, basa.KindUsage)
+
+	if basaError.File != "two.basa" {
+		t.Fatalf("unexpected file: %q", basaError.File)
+	}
+
+	if !strings.Contains(basaError.Message, "terlalu besar") {
+		t.Fatalf("unexpected message: %q", basaError.Message)
+	}
+
+	if !strings.Contains(basaError.Diagnostic("1"), "Buat Engine baru") {
+		t.Fatalf("unexpected diagnostic: %q", basaError.Diagnostic("1"))
+	}
+}
+
+func TestEngineRetainsGlobalsAndInput(t *testing.T) {
+	t.Run("global from input", func(t *testing.T) {
+		var output bytes.Buffer
+
+		engine, err := basa.NewEngine(basa.Config{
+			Stdin:  strings.NewReader("rahasia\n"),
+			Stdout: &output,
+		})
+		if err != nil {
+			t.Fatalf("new engine: %v", err)
+		}
+
+		if _, err := engine.RunSource(`simpan nilai = tanya("")`, "one.basa"); err != nil {
+			t.Fatalf("read input: %v", err)
+		}
+
+		if _, err := engine.RunSource("print(nilai)", "two.basa"); err != nil {
+			t.Fatalf("read global: %v", err)
+		}
+
+		if output.String() != "rahasia\n" {
+			t.Fatalf("unexpected output: %q", output.String())
+		}
+	})
+
+	t.Run("buffered input", func(t *testing.T) {
+		var output bytes.Buffer
+
+		engine, err := basa.NewEngine(basa.Config{
+			Stdin:  strings.NewReader("satu\ndua\n"),
+			Stdout: &output,
+		})
+		if err != nil {
+			t.Fatalf("new engine: %v", err)
+		}
+
+		if _, err := engine.RunSource(`simpan a = tanya("")`, "one.basa"); err != nil {
+			t.Fatalf("first input: %v", err)
+		}
+
+		if _, err := engine.RunSource(`simpan b = tanya("")`, "two.basa"); err != nil {
+			t.Fatalf("second input: %v", err)
+		}
+
+		if _, err := engine.RunSource(`print(a + " " + b)`, "three.basa"); err != nil {
+			t.Fatalf("print: %v", err)
+		}
+
+		if output.String() != "satu dua\n" {
+			t.Fatalf("unexpected output: %q", output.String())
+		}
+	})
+}
+
+func TestTanyaAngka(t *testing.T) {
+	result, err := basa.Run(`tanyaAngka("")`, "angka.basa", basa.Config{
+		Stdin: strings.NewReader("bukan\n42\n"),
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	number, ok := result.Value.AsNumber()
+	if !ok || number != 42 {
+		t.Fatalf("expected 42, got %q", result.Value.Display())
+	}
+}
+
+func TestStepLimitResetsPerRun(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{StepLimit: 12})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	for index := 0; index < 2; index++ {
+		if _, err := engine.RunSource("pengulangan i 1..10 { }", "loop.basa"); err != nil {
+			t.Fatalf("bounded loop: %v", err)
+		}
+	}
+
+	_, err = engine.RunSource("selagi benar { }", "infinite.basa")
+	basaError := requireError(t, err, basa.KindRuntime)
+
+	if !strings.Contains(basaError.Message, "Batas langkah") {
+		t.Fatalf("unexpected step limit message: %q", basaError.Message)
+	}
+}
+
+func TestValueViewAndFalseCases(t *testing.T) {
+	engine, err := basa.NewEngine(basa.Config{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	result, err := engine.RunSource("simpan a = [1]\na", "value.basa")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+
+	elements, ok := result.Value.AsList()
+	if !ok || len(elements) != 1 {
+		t.Fatalf("unexpected list: %q", result.Value.Display())
+	}
+
+	if _, ok := result.Value.AsNumber(); ok {
+		t.Fatal("a list must not convert to a number")
+	}
+
+	if _, ok := result.Value.AsString(); ok {
+		t.Fatal("a list must not convert to a string")
+	}
+
+	if _, ok := result.Value.AsBool(); ok {
+		t.Fatal("a list must not convert to a boolean")
+	}
+
+	if _, err := engine.RunSource("a.tambah(2)", "value.basa"); err != nil {
+		t.Fatalf("mutate list: %v", err)
+	}
+
+	elements, ok = result.Value.AsList()
+	if !ok || len(elements) != 2 {
+		t.Fatalf("Value must be a view of engine state, got %q", result.Value.Display())
+	}
+
+	nullEqual, err := engine.RunSource("null == null", "value.basa")
+	if err != nil {
+		t.Fatalf("null equality: %v", err)
+	}
+
+	if equal, ok := nullEqual.Value.AsBool(); !ok || !equal {
+		t.Fatal("null == null must be true")
+	}
+
+	nullNumber, err := engine.RunSource("null == 1", "value.basa")
+	if err != nil {
+		t.Fatalf("null number equality: %v", err)
+	}
+
+	if equal, ok := nullNumber.Value.AsBool(); !ok || equal {
+		t.Fatal("null == 1 must be false")
+	}
+
+	var zero basa.Value
+	if _, ok := zero.AsNumber(); ok {
+		t.Fatal("zero value must not be a number")
+	}
+
+	if _, ok := zero.AsString(); ok {
+		t.Fatal("zero value must not be a string")
+	}
+
+	if _, ok := zero.AsBool(); ok {
+		t.Fatal("zero value must not be a boolean")
+	}
+
+	if _, ok := zero.AsList(); ok {
+		t.Fatal("zero value must not be a list")
+	}
+}
+
+type shortPublicWriter struct{}
+
+func (shortPublicWriter) Write(buffer []byte) (int, error) {
+	if len(buffer) == 0 {
+		return 0, nil
+	}
+
+	return len(buffer) - 1, nil
+}
+
+func TestTypedNilPublicStreams(t *testing.T) {
+	var stdout *bytes.Buffer
+
+	if _, err := basa.Run(`print("x")`, "typed.basa", basa.Config{Stdout: stdout}); err != nil {
+		t.Fatalf("typed-nil stdout: %v", err)
+	}
+
+	var stdin *strings.Reader
+
+	_, err := basa.Run(`tanya("")`, "typed.basa", basa.Config{Stdin: stdin})
+	requireError(t, err, basa.KindRuntime)
+}
+
+func TestShortWritePublic(t *testing.T) {
+	_, err := basa.Run(`print("x")`, "short.basa", basa.Config{Stdout: shortPublicWriter{}})
+	basaError := requireError(t, err, basa.KindRuntime)
+
+	if !strings.Contains(basaError.Message, "tidak dapat ditulis") {
+		t.Fatalf("unexpected short write message: %q", basaError.Message)
+	}
+}
+
+func TestErrorFieldsSanitized(t *testing.T) {
+	source := "\x1b"
+	_, err := basa.Compile(source, "bad\x1b.basa")
+	basaError := requireError(t, err, basa.KindSyntax)
+
+	if strings.ContainsRune(basaError.Message, '\x1b') {
+		t.Fatalf("message contains a raw escape: %q", basaError.Message)
+	}
+
+	if strings.ContainsRune(basaError.File, '\x1b') {
+		t.Fatalf("file contains a raw escape: %q", basaError.File)
+	}
+
+	if strings.ContainsRune(basaError.Diagnostic(source), '\x1b') {
+		t.Fatalf("diagnostic contains a raw escape: %q", basaError.Diagnostic(source))
+	}
 }
 
 func TestEncoding(t *testing.T) {

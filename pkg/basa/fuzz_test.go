@@ -1,6 +1,7 @@
 package basa_test
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -19,11 +20,40 @@ func FuzzPublicAPI(f *testing.F) {
 			return
 		}
 
-		_, _ = basa.Run(source, "fuzz.basa", basa.Config{
+		_, err := basa.Run(source, "fuzz.basa", basa.Config{
 			Stdin:     strings.NewReader(input),
 			Stdout:    io.Discard,
 			StepLimit: 10000,
 			Deadline:  time.Now().Add(100 * time.Millisecond),
 		})
+
+		if err != nil {
+			requirePublicFuzzError(t, err)
+		}
+
+		engine, err := basa.NewEngine(basa.Config{
+			Stdin:     strings.NewReader(input),
+			Stdout:    io.Discard,
+			StepLimit: 10000,
+			Deadline:  time.Now().Add(100 * time.Millisecond),
+		})
+		if err != nil {
+			t.Fatalf("new engine: %v", err)
+		}
+
+		for index := 0; index < 2; index++ {
+			if _, err := engine.RunSource(source, "fuzz-engine.basa"); err != nil {
+				requirePublicFuzzError(t, err)
+			}
+		}
 	})
+}
+
+func requirePublicFuzzError(t *testing.T, err error) {
+	t.Helper()
+
+	var basaError *basa.Error
+	if !errors.As(err, &basaError) {
+		t.Fatalf("error is not *basa.Error: %T: %v", err, err)
+	}
 }

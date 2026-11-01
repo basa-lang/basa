@@ -27,7 +27,7 @@ This directory is the knowledge base for Basa. It explains the language, the imp
 | [engineering.md](engineering.md) | Setup, build, branch strategy, release process, and troubleshooting | Maintainers |
 | [testing.md](testing.md) | Test levels, commands, CI matrix, and known gaps | Maintainers and reviewers |
 | [roadmap.md](roadmap.md) | Direction, sequence, and proposed language work | Users and maintainers |
-| [embedding.md](embedding.md) | Current subprocess integration and the planned Go API | Embedders |
+| [embedding.md](embedding.md) | In-process Go API, subprocess integration, and isolation | Embedders |
 | [decisions/README.md](decisions/README.md) | Decision record index and process | Maintainers and historians |
 
 Root files:
@@ -50,6 +50,6 @@ The documentation rules are in [../AGENTS.md](../AGENTS.md) section 15. This ind
 
 ## Status
 
-The implementation is version 0.1.0. The language specification is version 1.0 and is frozen. See [../README.md](../README.md) for the public status and the public API status. See [embedding.md](embedding.md) for the current integration path.
+The implementation is version 0.1.0. The language specification is version 1.0 and is frozen. The public Go API is available on the development branch in `pkg/basa` and is experimental. See [../README.md](../README.md) for the public status and [embedding.md](embedding.md) for integration.
 
 Do not run untrusted programs in a host process. The language is not a sandbox. See [../SECURITY.md](../SECURITY.md) for the security policy.
