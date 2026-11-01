@@ -1,0 +1,45 @@
+// Contoh 5: fungsi, rekursi, list, dan null.
+fungsi faktorial(n: number) {
+  jika n <= 1 {
+    kembalikan 1
+  }
+  kembalikan n * faktorial(n - 1)
+}
+
+fungsi rataRata(daftar: list) {
+  simpan total = 0
+  pengulangan nilai daftar {
+    total = total + nilai
+  }
+  kembalikan total / panjang(daftar)
+}
+
+simpan nilaiUjian = [80, 75, 90]
+simpan rata = rataRata(nilaiUjian)
+simpan fakt = faktorial(5)
+
+print("Rata-rata: {rata}")
+print("Faktorial 5: {fakt}")
+
+simpan a = [1, 2]
+simpan b = a
+b.tambah(3)
+print("a: {a}")
+
+simpan c = salin(a)
+c.tambah(4)
+print("a setelah salin: {a}")
+print("c: {c}")
+
+simpan kosong = null
+jika kosong == null {
+  print("Nilai kosong terdeteksi")
+}
+
+simpan skor = 0
+fungsi tambahSkor() {
+  global skor
+  skor = skor + 1
+}
+tambahSkor()
+print("Skor: {skor}")

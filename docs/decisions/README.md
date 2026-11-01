@@ -1,0 +1,55 @@
+# Decision records
+
+This directory records the decisions that shape Basa. A decision record explains the context, the choice, and the consequences. It is a short history, not a second specification.
+
+## When to write a record
+
+Write a record for a decision that:
+
+- Changes the language, the grammar, or a user-visible limit.
+- Changes the public API or the release process.
+- Adds a security boundary or removes one.
+- Chooses between two designs with long-term cost.
+- Sets a project rule that future work must follow.
+
+## Format
+
+Each file uses this structure:
+
+```markdown
+# NNNN. Title
+
+- Status: Proposed, Accepted, Superseded, or Rejected
+- Date: YYYY-MM-DD
+
+## Context
+
+Why the decision was needed.
+
+## Decision
+
+What the project will do.
+
+## Consequences
+
+What becomes easier, what becomes harder, and what must follow.
+
+## Links
+
+Related documents.
+```
+
+Use a four-digit number and a short kebab-case title, for example `0007-file-capability-model.md`.
+
+An accepted record is immutable. To change a decision, add a new record and mark the old one as superseded.
+
+## Index
+
+| Record | Title | Status | Date |
+|---|---|---|---|
+| [0001](0001-language-identity.md) | Indonesian keywords and English types | Accepted | 2026-10-31 |
+| [0002](0002-go-reference-implementation.md) | Go reference implementation | Accepted | 2026-10-31 |
+| [0003](0003-frozen-v1-specification.md) | Frozen version 1.0 specification | Accepted | 2026-10-31 |
+| [0004](0004-documentation-structure.md) | Documentation structure | Accepted | 2026-11-01 |
+| [0005](0005-branch-strategy.md) | Branch strategy | Accepted | 2026-11-01 |
+| [0006](0006-public-go-api.md) | Public Go API | Accepted | 2026-11-01 |

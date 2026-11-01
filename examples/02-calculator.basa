@@ -1,0 +1,18 @@
+// Contoh 2: kalkulator sederhana.
+simpan a = tanyaAngka("Angka pertama: ")
+simpan b = tanyaAngka("Angka kedua: ")
+
+simpan jumlah = a + b
+simpan kurang = a - b
+simpan kali = a * b
+
+print("Jumlah: {jumlah}")
+print("Kurang: {kurang}")
+print("Kali: {kali}")
+
+jika b != 0 {
+  simpan bagi = a / b
+  print("Bagi: {bagi}")
+} lain {
+  print("Bagi: tidak bisa, pembagi nol")
+}

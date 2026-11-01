@@ -1,0 +1,281 @@
+# Testing strategy
+
+This document explains how the project tests Basa. It covers the test levels, the commands, the CI matrix, the evidence rules, and the known gaps. [engineering.md](engineering.md) explains the development workflow. [architecture.md](architecture.md) explains where each limit is enforced.
+
+## 1. Principles
+
+- A test must prove behavior, not an implementation detail.
+- Every behavior change needs a test. Every bug fix needs a regression test.
+- A test must compare exact output, the error kind, and a stable part of the message.
+- Do not disable, weaken, or skip a failing test to make a suite green.
+- A pass is valid only when you ran the command and saw the output.
+- A fuzz pass is evidence against a panic. It is not proof of correctness.
+- A coverage number is a signal, not a completion gate.
+
+## 2. Test levels
+
+| Level | Purpose | Main command | Runs in CI |
+|---|---|---|---|
+| Smoke | Prove that the binary builds and starts | Build, `--versi`, one example | Release only |
+| Syntax and grammar | Prove that the parser follows `grammar.ebnf` | Conformance tests and `FuzzLexerParserChecker` | Yes |
+| Unit | Test one package in isolation | `go test ./internal/...` | Yes, through `go test ./...` |
+| Conformance | Prove the language contract | `go test ./tests` | Yes |
+| Regression | Prevent a fixed bug from returning | Targeted tests in the same packages | Yes |
+| CLI and REPL | Prove arguments, exit codes, streams, and session state | `go test ./cmd/basa` | Yes |
+| File and encoding | Prove UTF-8, BOM, line endings, and file type rejection | `cmd/basa` tests | Yes |
+| Resource and security | Prove that limits hold and error output hides string and list values | Conformance and CLI tests | Yes |
+| Fuzz | Search for panics and hangs | Four fuzz targets | Yes, short runs |
+| Static analysis | Find suspicious code and known vulnerabilities | `gofmt`, `go vet`, `govulncheck` | Yes |
+| Cross-platform build | Prove that every documented target compiles | Five `go build` commands | Yes on Linux |
+| Race | Find data races | `go test -race ./...` | No, the default build does not enable cgo (the Go mechanism for calling C code) |
+| Performance | Measure time and memory on known cases | Manual runs | No |
+| Public API | Prove the planned Go API | Not available yet | No |
+| Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Local gate |
+| Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
+
+## 3. Level details
+
+### 3.1 Smoke
+
+The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects a test version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
+
+### 3.2 Syntax and grammar
+
+`docs/grammar.ebnf` is the normative production syntax reference. [design.md](design.md) defines the rules that the grammar cannot express. The conformance suite covers precedence, associativity, interpolation, trailing commas, nesting, and malformed input from the outside.
+
+A syntax change must update the grammar, the parser, and the tests in one change.
+
+### 3.3 Unit
+
+Unit tests live next to the package they test. They cover:
+
+- Value display, equality, copying, type names, and number parsing.
+- Error formatting, caret placement, sanitization, and truncation.
+- Interpreter behavior that is easier to test in the package than through the CLI.
+- File opening on Unix, including FIFO rejection without a block.
+
+### 3.4 Conformance
+
+`tests/conformance_test.go` is the behavioral contract. It covers:
+
+- Successful programs and exact output.
+- Syntax errors, semantic errors, and runtime errors.
+- Input and EOF.
+- Null, lists, ranges, loops, functions, recursion, and annotations.
+- Reserved names and built-in arity.
+- Resource limits and crash regressions.
+- The README example.
+- The Turing machine simulator. The test produces `["0", "1", "0"]`.
+
+### 3.5 Regression
+
+Every fixed bug gets a test that fails on the old code. Examples include:
+
+- Deep list equality without a stack overflow.
+- A list cycle during display or copy.
+- A parser depth bypass.
+- A REPL line that is discarded by a limit.
+- A failed stdout write, including `/dev/full` on Linux.
+- An integer result above 2^53-1.
+- A deadline that expires during an expensive operation.
+- A FIFO that is rejected on Unix.
+
+### 3.6 CLI and REPL
+
+The CLI tests cover:
+
+- `--versi`, `--bantuan`, `--`, a missing file, a directory, and a FIFO on Unix.
+- Exit codes 0, 1, and 2.
+- stdout and stderr separation.
+- A failed stdout write, including `/dev/full` on Linux.
+- BOM, double BOM, CRLF, bare CR, and invalid UTF-8.
+
+CI also runs a shell check for a closed pipe on Linux with SIGPIPE ignored. The Go tests do not start a separate process for that check.
+
+The REPL tests cover:
+
+- State across entries.
+- Multi-line blocks and delimiter balance.
+- Absolute line numbers after blank lines and discarded entries.
+- The line, buffer, entry, and session work limits.
+- Diagnostic source retention.
+- Exit status after a failed entry.
+
+### 3.7 Resource and security
+
+These tests make sure that a limit is enforced and that an error does not leak data. They cover:
+
+- Source, token, parser, call, evaluation, block, range, string, display, copy, REPL, and `tanya` limits.
+- Error redaction for string and list contents.
+- Control-character and bidirectional-text sanitization.
+- No panic value and no Go stack trace in user output.
+- Directory and FIFO rejection.
+- Integer and range boundary cases.
+
+See [design.md](design.md) section 8 for the limit rules.
+
+### 3.8 Fuzz
+
+The project has four fuzz targets:
+
+| Target | Input | Focus |
+|---|---|---|
+| `FuzzLexerParserChecker` | Source text | Lexer, parser, and checker panics |
+| `FuzzInterpreter` | Source text and bounded input lines | Interpreter panics, write failures, and step limits |
+| `FuzzInterpreterRanges` | Small literal range bounds | Range construction and iteration |
+| `FuzzFormat` | Error text and source text | Diagnostic formatting and caret placement |
+
+Commands:
+
+```sh
+go test ./tests -run=^$ -fuzz='^FuzzLexerParserChecker$' -fuzztime=10s
+go test ./tests -run=^$ -fuzz='^FuzzInterpreter$' -fuzztime=10s
+go test ./tests -run=^$ -fuzz='^FuzzInterpreterRanges$' -fuzztime=10s
+go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=10s
+```
+
+The interpreter target uses bounded stdin, a writer that can fail, and a step limit. The range target accepts only small literal endpoints so a generated input cannot spend minutes building a large list.
+
+### 3.9 Static analysis
+
+| Tool | Status | Command |
+|---|---|---|
+| `gofmt` | Required | `gofmt -l cmd internal tests` |
+| `go vet` | Required | `go vet ./...` |
+| `govulncheck` | Required in CI | `govulncheck ./...` |
+| `staticcheck` | Planned | `staticcheck ./...` |
+| `gosec` | Planned | `gosec ./...` |
+| `markdownlint` | Required locally for docs | `npx markdownlint-cli2@0.18.1` |
+
+CI pins `govulncheck` version 1.9.0. The release verification runs it on the stable and pinned toolchains.
+
+### 3.10 Cross-platform build
+
+CI builds the five documented targets with `CGO_ENABLED=0`:
+
+- `linux/amd64`
+- `linux/arm64`
+- `darwin/amd64`
+- `darwin/arm64`
+- `windows/amd64`
+
+The build uses `-trimpath` and strips symbols for release archives.
+
+### 3.11 Race
+
+The race detector needs cgo and a C compiler. The default build does not enable cgo, so race testing is not part of the default pipeline. The interpreter starts no goroutines and keeps no shared mutable state across instances, so the risk is low. Do not claim that a race test ran unless you ran the command and saw its output.
+
+If a C compiler is available, run:
+
+```sh
+CGO_ENABLED=1 go test -race ./...
+```
+
+### 3.12 Performance
+
+There is no automated performance gate yet. Manual measurements cover:
+
+- A lazy range of 10,000,000 elements.
+- A deep list copy and a deep list display.
+- A large string conversion, interpolation, and display.
+- A large string index loop.
+- A REPL session near the work limit.
+- A recursive function near the call depth limit.
+
+A performance claim in a document must name the command, the input, and the observed result. Do not use an adjective as a measurement.
+
+### 3.13 Public API
+
+The public Go API is planned and is not available in version 0.1.0. When the API is available, it will need external tests from a separate package. The tests will cover the stateful `Engine`, the stateless helpers, `Compile` and `Run`, `Result`, the opaque `Value`, limits, deadline, and error mapping.
+
+### 3.14 Documentation
+
+The documentation gate has an automated part and a manual part.
+
+The automated part covers:
+
+- Markdown structure and style with `markdownlint`.
+- Relative links and anchors with `python3 scripts/check_docs_links.py`.
+
+The manual part examines:
+
+- English prose and the simple English rules.
+- No duplicated normative text.
+- No claim that the code does not support.
+
+Run the automated part with:
+
+```sh
+npx markdownlint-cli2@0.18.1
+python3 scripts/check_docs_links.py
+```
+
+The automated part runs locally now. CI enforcement is planned.
+
+### 3.15 Release verification
+
+The release workflow reuses the normal tests and adds:
+
+- Tag format validation.
+- The version injection smoke test.
+- Archive content assertions for the binary, `LICENSE`, `README.md`, and `examples/`.
+- `BUILDINFO.txt` and `SHA256SUMS`.
+- Build provenance attestations.
+- Tag, commit, remote tag, and checksum verification before publish.
+
+## 4. CI matrix
+
+The current CI matrix:
+
+| Job | Operating systems | Go versions | Gates |
+|---|---|---|---|
+| Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. |
+| Vulnerability scan | Linux | stable | `govulncheck` v1.9.0 |
+| Short fuzz | Linux, Windows | stable | Four targets, 10 seconds each |
+
+Formatting, the tag validator, cross-builds, and the SIGPIPE check run only on Linux with the stable toolchain.
+
+The release verification adds Go 1.27.3 and the release build gates. See [engineering.md](engineering.md) section 8.
+
+## 5. Coverage
+
+The project does not enforce a coverage threshold. The last recorded run on 2026-11-01 reported 82.9 percent statement coverage with:
+
+```sh
+go test ./... -coverpkg=./... -coverprofile=coverage.out
+go tool cover -func=coverage.out
+```
+
+Coverage must not replace a behavior test. A high number can hide an untested error path.
+
+## 6. Known gaps
+
+| Gap | Reason | Action |
+|---|---|---|
+| Race detector | cgo and a C compiler are absent on the development host | Run it on a host with a C compiler or in CI with cgo enabled |
+| Public API tests | The API is planned | Add them with `pkg/basa` |
+| Automated performance gate | No benchmark suite yet | Add benchmarks when the hot paths are stable |
+| Markdown lint in CI | Planned for the testing milestone | Add a docs job with a pinned Node.js version |
+| Link check in CI | Planned for the testing milestone | Add a relative link check to the docs job |
+
+## 7. Adding a test
+
+1. Pick the lowest level that can prove the behavior.
+2. Use a table for boundary cases.
+3. Compare the exact output and the error kind.
+4. Compare a stable part of the message. When the wording can change, do not compare the whole message.
+5. Add a regression case for every bug.
+6. Run the full suite with the normal and shuffled order.
+7. When the change touches parsing, evaluation, ranges, or diagnostics, run the relevant fuzz target.
+8. Report the command and the observed result.
+
+## 8. Reporting
+
+A completion report must list:
+
+- The command that ran.
+- The observed result.
+- Any test or quality gate that did not run and the reason.
+- Any known gap that remains.
+
+Do not report a pass from memory. If the command did not run here, do not treat a plan or a manifest as proof.

@@ -1,0 +1,51 @@
+# Local agent rules and working memory
+.agents/
+catatan/
+
+# Build output
+dist/
+/basa
+
+# If you prefer the allow list template instead of the deny list, see community template:
+# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
+#
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+
+# Test binary, built with `go test -c`
+*.test
+
+# Code coverage profiles and other test artifacts
+*.out
+*.err
+coverage.*
+!coverage.go
+*.coverprofile
+profile.cov
+
+# Dependency directories (remove the comment below to include it)
+vendor/
+
+# Go workspace file
+go.work
+go.work.sum
+
+# Python helper artifacts
+__pycache__/
+*.pyc
+*.pyo
+
+# env file
+.env
+
+# Editor/IDE
+.idea/
+.vscode/

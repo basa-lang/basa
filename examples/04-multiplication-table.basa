@@ -1,0 +1,7 @@
+// Contoh 4: tabel perkalian.
+pengulangan i 1..5 {
+  pengulangan j 1..5 {
+    simpan hasil = i * j
+    print("{i} x {j} = {hasil}")
+  }
+}

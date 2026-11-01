@@ -1,0 +1,101 @@
+// Simulator mesin Turing sederhana.
+// Mesin membalik bit pada tape: 1 menjadi 0, 0 menjadi 1, lalu berhenti di sel kosong.
+
+simpan tape = ["1", "0", "1"]
+simpan kepala = 0
+simpan status = "q0"
+
+simpan aturanStatus = ["q0", "q0"]
+simpan aturanBaca = ["0", "1"]
+simpan aturanTulis = ["1", "0"]
+simpan aturanArah = ["R", "R"]
+simpan aturanBerikut = ["q0", "q0"]
+
+fungsi cariAturan(s: string, simbol: string) {
+  simpan i = 0
+
+  selagi i < panjang(aturanStatus) {
+    jika aturanStatus[i] == s dan aturanBaca[i] == simbol {
+      kembalikan i
+    }
+
+    i = i + 1
+  }
+
+  kembalikan -1
+}
+
+fungsi siapkanKepala() {
+  global tape
+  global kepala
+
+  selagi kepala < 0 {
+    simpan baru = ["_"]
+
+    pengulangan sel tape {
+      baru.tambah(sel)
+    }
+
+    tape = baru
+    kepala = kepala + 1
+  }
+
+  selagi kepala >= panjang(tape) {
+    tape.tambah("_")
+  }
+}
+
+fungsi tulisTape(daftar: list, posisi: number, simbol: string) {
+  simpan baru = []
+  simpan i = 0
+
+  pengulangan isi daftar {
+    jika i == posisi {
+      baru.tambah(simbol)
+    } lain {
+      baru.tambah(isi)
+    }
+
+    i = i + 1
+  }
+
+  kembalikan baru
+}
+
+selagi benar {
+  siapkanKepala()
+  simpan simbol = tape[kepala]
+  simpan aturan = cariAturan(status, simbol)
+
+  jika aturan == -1 {
+    berhenti
+  }
+
+  tape = tulisTape(tape, kepala, aturanTulis[aturan])
+
+  jika aturanArah[aturan] == "R" {
+    kepala = kepala + 1
+  } lain {
+    kepala = kepala - 1
+  }
+
+  status = aturanBerikut[aturan]
+}
+
+// Buang sel kosong di ujung kanan supaya hasilnya rapi.
+selagi panjang(tape) > 0 dan tape[panjang(tape) - 1] == "_" {
+  simpan baru = []
+  simpan i = 0
+
+  pengulangan isi tape {
+    jika i < panjang(tape) - 1 {
+      baru.tambah(isi)
+    }
+
+    i = i + 1
+  }
+
+  tape = baru
+}
+
+print(tape)

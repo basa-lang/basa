@@ -1,0 +1,282 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify tag (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        go:
+          - 1.22.x
+          - 1.27.3
+          - stable
+
+    steps:
+      - name: Check out the tagged revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Check formatting
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: test -z "$(gofmt -l cmd internal tests)"
+
+      - name: Test release tag validator
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: python3 scripts/test_release_version.py
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Test with shuffled order
+        run: go test -count=1 -shuffle=on ./...
+
+      - name: Install govulncheck
+        if: runner.os == 'Linux' && (matrix.go == 'stable' || matrix.go == '1.27.3')
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+
+      - name: Scan dependencies and standard library
+        if: runner.os == 'Linux' && (matrix.go == 'stable' || matrix.go == '1.27.3')
+        run: '"$(go env GOPATH)/bin/govulncheck" ./...'
+
+      - name: Fuzz lexer, parser, and checker
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: go test ./tests -run=^$ -fuzz='^FuzzLexerParserChecker$' -fuzztime=5s
+
+      - name: Fuzz interpreter
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: go test ./tests -run=^$ -fuzz='^FuzzInterpreter$' -fuzztime=5s
+
+      - name: Fuzz ranges
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: go test ./tests -run=^$ -fuzz='^FuzzInterpreterRanges$' -fuzztime=5s
+
+      - name: Fuzz diagnostics
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=5s
+
+      - name: Check SIGPIPE handling
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: |
+          cat > "$RUNNER_TEMP/release-loop.basa" <<'EOF'
+          pengulangan i 1..100000 {
+            tampilkan(i)
+          }
+          EOF
+          go build -trimpath -o "$RUNNER_TEMP/release-basa" ./cmd/basa
+          set +e
+          "$RUNNER_TEMP/release-basa" "$RUNNER_TEMP/release-loop.basa" | head -n 1 > /dev/null
+          status=${PIPESTATUS[0]}
+          echo "basa exit status after closed pipe: $status"
+          test "$status" -eq 1
+
+  build:
+    name: Build release artifacts
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Check out the tagged revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: 1.27.3
+
+      - name: Validate tag format
+        run: |
+          set -euo pipefail
+          if ! python3 scripts/release_version.py "$GITHUB_REF_NAME" > /dev/null; then
+            echo "Tag must be a SemVer tag such as v1.2.3 or v1.2.3-rc.1: $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal tests)"
+
+      - name: Build, smoke-test, and package artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          version="${GITHUB_REF_NAME#v}"
+
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            extension=""
+
+            if [ "$os" = "windows" ]; then
+              extension=".exe"
+            fi
+
+            package="$RUNNER_TEMP/package-${os}-${arch}"
+            mkdir -p "$package"
+            binary="$package/basa${extension}"
+
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w -X main.version=$version" -o "$binary" ./cmd/basa
+
+            cp LICENSE README.md "$package/"
+            cp -R examples "$package/"
+
+            if [ "$os" = "windows" ]; then
+              python3 -c 'import os,sys,zipfile; root,archive=sys.argv[1],sys.argv[2]; z=zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED); [z.write(os.path.join(path,name),arcname=os.path.relpath(os.path.join(path,name),root)) for path,_,names in os.walk(root) for name in names]; z.close()' "$package" "dist/basa-${os}-${arch}.zip"
+              python3 -c 'import sys,zipfile; required={"basa.exe","LICENSE","README.md","examples/01-hello.basa"}; sys.exit(0 if required <= set(zipfile.ZipFile(sys.argv[1]).namelist()) else 1)' "dist/basa-${os}-${arch}.zip"
+            else
+              tar -czf "dist/basa-${os}-${arch}.tar.gz" -C "$package" .
+              tar -tzf "dist/basa-${os}-${arch}.tar.gz" > "$RUNNER_TEMP/archive-list-${os}-${arch}.txt"
+              grep -q './basa' "$RUNNER_TEMP/archive-list-${os}-${arch}.txt"
+              grep -q './LICENSE' "$RUNNER_TEMP/archive-list-${os}-${arch}.txt"
+              grep -q './README.md' "$RUNNER_TEMP/archive-list-${os}-${arch}.txt"
+              grep -q 'examples/01-hello.basa' "$RUNNER_TEMP/archive-list-${os}-${arch}.txt"
+            fi
+
+            if [ "$os" = "linux" ] && [ "$arch" = "amd64" ]; then
+              smoke="$RUNNER_TEMP/basa-smoke"
+              cp "$binary" "$smoke"
+              chmod +x "$smoke"
+              reported="$("$smoke" --versi | awk '{print $2}')"
+              if [ "$reported" != "$version" ]; then
+                echo "Version injection failed: built $reported, expected $version"
+                exit 1
+              fi
+              "$smoke" examples/01-hello.basa > /dev/null
+            fi
+          done
+
+          {
+            for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+              os="${target%/*}"
+              arch="${target#*/}"
+              extension=""
+
+              if [ "$os" = "windows" ]; then
+                extension=".exe"
+              fi
+
+              echo "== ${os}/${arch} =="
+              go version -m "$RUNNER_TEMP/package-${os}-${arch}/basa${extension}"
+            done
+          } > dist/BUILDINFO.txt
+
+          if grep -q 'vcs.modified=true' dist/BUILDINFO.txt; then
+            echo "Release binaries report a modified source tree"
+            exit 1
+          fi
+
+          (
+            cd dist
+            sha256sum basa-* BUILDINFO.txt > SHA256SUMS
+          )
+
+      - name: Attest release artifacts
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/*
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-assets-${{ github.run_id }}
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out the tagged revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref }}
+
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-assets-${{ github.run_id }}
+          path: dist
+
+      - name: Verify checkout and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          tag_commit="$(git rev-list -n 1 "$tag")"
+          head_commit="$(git rev-parse HEAD)"
+          if [ "$tag_commit" != "$head_commit" ] || [ "$head_commit" != "$GITHUB_SHA" ]; then
+            echo "Checked-out HEAD, tag $tag, and triggering revision do not match"
+            exit 1
+          fi
+
+          remote_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --jq .object.sha)"
+          remote_type="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --jq .object.type)"
+          if [ "$remote_type" = "tag" ]; then
+            remote_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${remote_sha}" --jq .object.sha)"
+          fi
+          if [ "$remote_sha" != "$head_commit" ]; then
+            echo "Remote tag $tag does not point at the triggering revision"
+            exit 1
+          fi
+
+          (cd dist && sha256sum -c SHA256SUMS)
+
+          prerelease=()
+          if python3 scripts/release_version.py "$tag" | grep -q '^prerelease$'; then
+            prerelease=(--prerelease)
+          fi
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != "true" ]; then
+              gh release edit "$tag" --draft=true
+            fi
+
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --draft=false
+          else
+            gh release create "$tag" --draft --verify-tag --generate-notes \
+              --title "Basa $tag" "${prerelease[@]}"
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --draft=false
+          fi

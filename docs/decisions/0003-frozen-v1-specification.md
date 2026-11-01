@@ -1,0 +1,30 @@
+# 0003. Frozen version 1.0 specification
+
+- Status: Accepted
+- Date: 2026-10-31
+
+## Context
+
+A language that changes its semantics without a version rule cannot support stable programs or future frameworks. The project needed a fixed point for the name, the command, the file extension, and the core semantics.
+
+## Decision
+
+- The language name is Basa.
+- The command is `basa`.
+- The source file extension is `.basa`.
+- The project organization is `basa-lang`.
+- The project froze the language specification at version 1.0 on 2026-10-31.
+- A new feature must add behavior without breaking an existing program.
+- Removing behavior, changing semantics, or breaking an existing program requires a major specification version and a new decision record.
+- The implementation version is separate from the specification version.
+
+## Consequences
+
+Existing programs keep their meaning. Additive features can appear in a minor release. A limit change is a semantic change when a valid program can observe it. The project can ship implementation fixes without changing the language version.
+
+The deferred decisions P6, P8, P9, and P10 stay open. They are not part of version 1.0.
+
+## Links
+
+- [../design.md](../design.md) sections 1, 10, 11, and 12
+- [../roadmap.md](../roadmap.md) section 7

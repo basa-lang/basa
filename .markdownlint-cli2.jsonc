@@ -1,0 +1,29 @@
+{
+  // Line length is not enforced because tables, command lines, and code
+  // samples are part of the documentation.
+  "config": {
+    "MD013": false,
+    "MD010": {
+      "code_blocks": false
+    },
+    "MD024": {
+      "siblings_only": true
+    },
+    "MD041": true,
+    "MD046": {
+      "style": "fenced"
+    },
+    "MD048": {
+      "style": "backtick"
+    }
+  },
+  "globs": [
+    "**/*.md"
+  ],
+  "ignores": [
+    ".agents/**",
+    "catatan/**",
+    "dist/**",
+    "node_modules/**"
+  ]
+}

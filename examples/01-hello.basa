@@ -1,0 +1,3 @@
+// Contoh 1: mencetak teks.
+print("Hello World")
+tampilkan("Halo dari Basa")

@@ -1,0 +1,81 @@
+(* Basa v1.0 grammar. Normative syntax reference.
+   See design.md for semantics.
+   Comments, whitespace, and line endings are handled by the lexer.
+   Semantic rules such as scope, global placement, and reserved names are
+   enforced by the checker, not by this grammar. *)
+
+program                 = { topLevelStatement } ;
+
+topLevelStatement       = functionDeclaration | statement ;
+
+statement               = declaration
+                        | assignment
+                        | ifStatement
+                        | loopStatement
+                        | whileStatement
+                        | returnStatement
+                        | breakStatement
+                        | continueStatement
+                        | globalStatement
+                        | expressionStatement ;
+
+declaration             = "simpan" identifier [ ":" type ] "=" expression ;
+type                    = "number" | "string" | "boolean" | "list" ;
+assignment              = identifier "=" expression ;
+
+functionDeclaration     = "fungsi" identifier "(" [ parameterList ] ")" block ;
+parameterList           = parameter { "," parameter } [ "," ] ;
+parameter               = identifier [ ":" type ] ;
+
+ifStatement             = "jika" expression block
+                          { "lain" "jika" expression block }
+                          [ "lain" block ] ;
+loopStatement           = "pengulangan" identifier expression block ;
+whileStatement          = "selagi" expression block ;
+returnStatement         = "kembalikan" expression ;
+breakStatement          = "berhenti" ;
+continueStatement       = "lanjut" ;
+globalStatement         = "global" identifier ;
+block                   = "{" { statement } "}" ;
+
+expression              = orExpression ;
+expressionStatement     = expression ;
+orExpression            = andExpression { ( "atau" | "||" ) andExpression } ;
+andExpression           = equalityExpression { ( "dan" | "&&" ) equalityExpression } ;
+equalityExpression      = comparisonExpression [ ( "==" | "!=" ) comparisonExpression ] ;
+comparisonExpression    = rangeExpression [ ( "<" | ">" | "<=" | ">=" ) rangeExpression ] ;
+rangeExpression         = additiveExpression { ".." additiveExpression } ;
+additiveExpression      = multiplicativeExpression { ( "+" | "-" ) multiplicativeExpression } ;
+multiplicativeExpression = unaryExpression { ( "*" | "/" | "%" ) unaryExpression } ;
+unaryExpression         = { "-" | "!" | "tidak" } postfixExpression ;
+postfixExpression       = primary { methodCall | index } ;
+methodCall              = "." identifier "(" [ argumentList ] ")" ;
+index                   = "[" expression "]" ;
+primary                 = number
+                        | string
+                        | "benar" | "salah" | "true" | "false" | "null"
+                        | identifier [ "(" [ argumentList ] ")" ]
+                        | listLiteral
+                        | "(" expression ")" ;
+argumentList            = expression { "," expression } [ "," ] ;
+listLiteral             = "[" [ expression { "," expression } [ "," ] ] "]" ;
+
+identifier              = letter { letter | identifierDigit | "_" } ;
+letter                  = "A".."Z" | "a".."z" | "_" | unicode_letter ;
+unicode_letter          = ? any Unicode letter ? ;
+digit                   = "0".."9" ;
+identifierDigit         = digit | unicode_digit ;
+unicode_digit           = ? any Unicode decimal digit ? ;
+number                  = digit { digit | "_" digit }
+                          [ "." digit { digit | "_" digit } ]
+                          [ ( "e" | "E" ) [ "+" | "-" ] digit { digit | "_" digit } ] ;
+
+string                  = '"' { stringCharacter } '"' ;
+stringCharacter         = escape | "{{" | "}}" | interpolation | printableCharacter ;
+escape                  = "\\" ( "n" | "t" | "\\" | '"' ) ;
+interpolation           = "{" identifier "}" ;
+printableCharacter      = ? any Unicode scalar except '"', '\', '{', '}', CR, and LF ? ;
+
+(* This grammar defines production syntax only.
+   See design.md section 8 for the resource limits and section 7 for the
+   lexical rules, precedence, display forms, and semantics. *)

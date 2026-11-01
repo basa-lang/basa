@@ -1,0 +1,17 @@
+// Contoh 3: tebak angka.
+simpan rahasia = 7
+simpan tebakan = -1
+simpan percobaan = 0
+
+selagi tebakan != rahasia {
+  tebakan = tanyaAngka("Tebak angka 1 sampai 10: ")
+  percobaan = percobaan + 1
+
+  jika tebakan < rahasia {
+    print("Terlalu kecil.")
+  } lain jika tebakan > rahasia {
+    print("Terlalu besar.")
+  } lain {
+    print("Benar! Percobaan: {percobaan}")
+  }
+}

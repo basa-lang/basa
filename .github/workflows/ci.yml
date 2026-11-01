@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        go:
+          - 1.22.x
+          - stable
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Check formatting
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: test -z "$(gofmt -l cmd internal tests)"
+
+      - name: Test release tag validator
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: python3 scripts/test_release_version.py
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Test with shuffled order
+        run: go test -count=1 -shuffle=on ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Cross-build documented targets
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/basa-linux-amd64" ./cmd/basa
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/basa-linux-arm64" ./cmd/basa
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/basa-darwin-amd64" ./cmd/basa
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/basa-darwin-arm64" ./cmd/basa
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/basa-windows-amd64.exe" ./cmd/basa
+
+      - name: Check SIGPIPE handling
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: |
+          cat > "$RUNNER_TEMP/loop.basa" <<'EOF'
+          pengulangan i 1..100000 {
+            tampilkan(i)
+          }
+          EOF
+          go build -trimpath -o "$RUNNER_TEMP/basa" ./cmd/basa
+          set +e
+          "$RUNNER_TEMP/basa" "$RUNNER_TEMP/loop.basa" | head -n 1 > /dev/null
+          status=${PIPESTATUS[0]}
+          echo "basa exit status after closed pipe: $status"
+          test "$status" -eq 1
+
+  vulnerability:
+    name: Vulnerability scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: stable
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+
+      - name: Scan the module
+        run: '"$(go env GOPATH)/bin/govulncheck" ./...'
+
+  fuzz:
+    name: Short fuzz (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: stable
+
+      - name: Fuzz lexer, parser, and checker
+        run: go test ./tests -run=^$ -fuzz='^FuzzLexerParserChecker$' -fuzztime=10s
+
+      - name: Fuzz interpreter
+        run: go test ./tests -run=^$ -fuzz='^FuzzInterpreter$' -fuzztime=10s
+
+      - name: Fuzz ranges
+        run: go test ./tests -run=^$ -fuzz='^FuzzInterpreterRanges$' -fuzztime=10s
+
+      - name: Fuzz diagnostics
+        run: go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=10s
