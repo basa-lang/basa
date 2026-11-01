@@ -137,7 +137,9 @@ Rules for all branches:
 - Create a stable tag only on `main`.
 - Create a release candidate tag only on `staging`.
 
-Before the first push, create the branches. Add protection rules and required CI checks to `main` and `staging`. The release workflow does not yet make sure that a stable tag is on `main` or that a release candidate tag is on `staging`. Before the first public release, add that guard.
+Before the first push, create the branches. Add required CI checks to `main` and `staging`. GitHub does not offer branch protection for a private repository on the Free plan. Until the plan supports protection or the repository becomes public, the pull request rules in this section are a process rule, not an enforced control.
+
+The release workflow does not yet make sure that a stable tag is on `main` or that a release candidate tag is on `staging`. Before the first public release, add that guard.
 
 ## 6. Change hygiene
 

@@ -6,6 +6,7 @@ This file documents all notable changes to this project. The project uses semant
 
 - Updated GitHub Actions to the Node 24 releases: checkout v7.0.1, setup-go v7.0.0, upload-artifact v7.0.2, download-artifact v8.0.2, and attest-build-provenance v4.2.2.
 - Disabled the unused Go module cache in the CI and release workflows.
+- Documented the branch protection limitation for private repositories on the GitHub Free plan.
 - Reorganized the public documentation into `docs/` and rewrote it in simple English.
 - Added design, architecture, engineering, testing, roadmap, embedding, and decision records.
 - Moved the normative grammar to `docs/grammar.ebnf`.
