@@ -83,6 +83,7 @@ If a user request conflicts with these rules, state the conflict and ask for a d
 │   └── decisions/             Decision records
 ├── cmd/basa/                  CLI, REPL, file handling, signals
 ├── internal/                  Lexer, parser, checker, interpreter, and support
+├── pkg/basa/                  Public in-process API
 ├── examples/                  Runnable Basa programs
 ├── scripts/                   Release tag validator, docs link checker, and tests
 ├── tests/                     Conformance, fuzz, and testdata
@@ -99,14 +100,14 @@ These rules are part of the language design. Do not change a language rule witho
 - Identifiers are free-form and can use any Unicode letters. Reserved names cannot be identifiers.
 - `print` is an official alias of `tampilkan`. Both accept exactly one argument.
 - Blocks use `{ }`. There is no semicolon and no indentation-sensitive syntax.
-- `simpan` declares a variable in the current block. Basa allows shadowing. Redeclaration in the same block is an error. A REPL session can replace an earlier global or function.
+- `simpan` declares a variable in the current block. Basa allows shadowing. Redeclaration in the same block is an error. A REPL session or a stateful `pkg/basa` engine session can replace an earlier global or function.
 - Functions are declared only at the top level and are hoisted (available before the definition line). Mutual recursion is allowed.
 - Functions can read globals. Writing a global requires `global name` at the top level of the function body, before the first assignment to that name.
 - Conditions must be boolean. There is no truthiness. `dan` and `atau` short-circuit (they skip the right side when the result is known) and return booleans.
 - Lists use reference semantics. `salin(x)` makes a deep copy. `nilai.tambah(x)` changes the list in place and returns no value.
 - Strings are immutable and indexable. List equality compares contents recursively.
 - `null` is its own type. It supports equality and can be stored in lists. Other operations on null, including iteration, are errors. The checker reports a semantic error when null is statically known. Otherwise the interpreter reports a runtime error. A type annotation rejects null.
-- The checker enforces a type annotation on declaration, parameter passing, and later assignment.
+- If the static type is known, the checker enforces a type annotation on declaration, parameter passing, and later assignment. The interpreter enforces the remaining annotation checks at runtime.
 - Runtime errors stop the program. Version 1.0 has no exceptions or try/catch.
 - Error messages use formal Indonesian and the five-part error format in [docs/design.md](docs/design.md) section 6.
 - The CLI uses exit codes 0, 1, and 2. A failed stdout write is a runtime error with exit code 1. Output must never be dropped silently.
@@ -123,8 +124,8 @@ These rules are part of the language design. Do not change a language rule witho
 - A pasted multi-line expression whose later line starts with an operator must run from a file. A function header's `{` must be on the header line.
 - Diagnostics use session-absolute lines. The REPL caps source retention for diagnostics at 8 MiB or 10,000 entries. An older definition can lose its source excerpt but keeps the absolute line number.
 - The CLI makes sure that the opened file handle is a regular file. It rejects directories, devices, FIFOs, and Windows named pipes without reading them. Recovered panics use sanitized messages without panic values or stack traces.
-- `SetStepLimit` and `SetDeadline` are internal host controls for callers in this repository. They are not part of a public API in version 0.1.0. The CLI leaves both unlimited. A supported public API is planned.
-- Neither control replaces process or WASM isolation.
+- `SetStepLimit`, `SetDeadline`, and the engine state budget are available to in-process hosts through `pkg/basa`. The CLI leaves all three unset. The public API is experimental until implementation version 1.0.
+- The step limit, deadline, and state budget do not replace process or WASM isolation.
 
 ## 7. Architecture summary
 
@@ -142,6 +143,7 @@ Supporting packages:
 - `internal/basaerr` defines the error type and the diagnostic formatter.
 - `internal/builtins` centralizes built-in names and arities (the number of arguments each built-in accepts).
 - `cmd/basa` implements the CLI and the REPL.
+- `pkg/basa` implements the public in-process API. It wraps the pipeline and exposes configuration, engines, programs, results, values, errors, and limits.
 
 [docs/architecture.md](docs/architecture.md) gives the full package map, the data flow, and the enforcement points.
 
@@ -152,7 +154,7 @@ The full workflow is in [docs/engineering.md](docs/engineering.md) section 4. Th
 Commands:
 
 ```sh
-gofmt -w cmd internal tests
+gofmt -w cmd internal pkg tests
 go vet ./...
 go test ./...
 go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
@@ -171,7 +173,7 @@ go run ./cmd/basa
 - Do not swallow an error. Do not return a fake success. Do not leave dead code, an unused parameter, or an unreachable branch.
 - A comment explains why, not what. Use English. Do not narrate obvious code.
 - User-facing messages are Indonesian and follow `docs/design.md` section 6.
-- No global mutable state. The interpreter's global scope is explicit and belongs to one interpreter instance.
+- No global mutable state. The interpreter's global scope is explicit and belongs to one interpreter instance. The public API uses only a process-wide atomic program identity and a `sync.Once` sentinel.
 - No hidden side effect. A function name and signature must describe what it does.
 - No premature optimization. Measure before changing an algorithm. Keep the resource limits in place.
 - No placeholder, TODO, or stub implementation. If a task cannot be completed, stop and report it.
@@ -186,6 +188,7 @@ The test rules are in [docs/testing.md](docs/testing.md) section 7. In short:
 - Compare exact output, the error kind, and a stable part of the message.
 - Do not disable, weaken, or skip a failing test.
 - After a change to the front end, interpreter, ranges, diagnostics, or limits, run the fuzz targets.
+- After a public API change, run `go test ./pkg/basa` and `FuzzPublicAPI`.
 - Do not report a pass from memory. Paste or cite the command output.
 
 [docs/testing.md](docs/testing.md) gives the test levels, the CI matrix, the fuzz commands, and the known gaps.
@@ -308,6 +311,7 @@ If `catatan/` does not exist, continue normally. Do not create it without permis
 Code review checklist:
 
 - Does the behavior match `docs/design.md`, `docs/grammar.ebnf`, and the tests?
+- Does the public API keep its documented `Compile`, `Run`, `Engine`, `Program`, `Result`, `Value`, and error semantics, with external tests?
 - Are all error paths handled with the correct `basaerr.Kind` and a useful message?
 - Are scope, shadowing, `global`, annotations, hoisting, and control flow correct?
 - Can malformed input cause a panic, a nil dereference, or an infinite loop?
@@ -334,6 +338,7 @@ Security review checklist:
 - Are secrets absent from code, tests, examples, and logs?
 - Are build and release steps free of hidden downloads?
 - Are the documented limits actually tested?
+- Does the public API enforce the source, input, step, deadline, and state limits, and does it keep one engine per trust boundary?
 
 ## 18. Communication
 
@@ -360,6 +365,6 @@ Security review checklist:
 | [docs/engineering.md](docs/engineering.md) | Setup, branches, release, and troubleshooting |
 | [docs/testing.md](docs/testing.md) | Test levels, CI, and known gaps |
 | [docs/roadmap.md](docs/roadmap.md) | Direction and proposed work |
-| [docs/embedding.md](docs/embedding.md) | Subprocess integration and planned API |
+| [docs/embedding.md](docs/embedding.md) | Subprocess and in-process API integration |
 | [docs/decisions/README.md](docs/decisions/README.md) | Decision record index |
 | [LICENSE](LICENSE) | Apache License 2.0 |

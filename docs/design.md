@@ -160,7 +160,7 @@ Basa allows shadowing. An inner block can declare a name that exists in an outer
 
 A duplicate declaration in the same scope is an error. The suggestion is to use assignment `x = ...`.
 
-In a REPL session, a later `simpan` can replace an earlier global, and a later `fungsi` can replace an earlier function. This exception applies only to the REPL session. A file still reports a duplicate declaration.
+In a REPL session or a stateful `pkg/basa` engine session, a later `simpan` can replace an earlier global, and a later `fungsi` can replace an earlier function. A file run through `basa file.basa` still reports a duplicate declaration.
 
 The interpreter registers all top-level `fungsi` declarations before execution. A function can be called before its definition line. Mutual recursion works.
 
@@ -238,7 +238,7 @@ jika nama {                  // Error: the condition must be boolean
 - The checker rejects the operation when one operand is statically null, a list, or a boolean. The other operand can have no known type. The checker defers the decision only when the known side is a number or a string and the other side can still match.
 - Division or modulo by zero is a runtime error. Modulo follows Python: the result takes the sign of the divisor. The rule also applies to fractional and large operands.
 - Booleans are not numbers. `benar == 1` is `salah`. `benar + 1` is an error.
-- The checker enforces a written type annotation. `simpan umur: number = "x"` is an error. It enforces a parameter annotation at the call. Version 1.0 has no return-type annotation.
+- If the checker can determine the value type, it enforces a written type annotation. `simpan umur: number = "x"` is an error. If the argument's static type is known, it enforces a parameter annotation at the call. The interpreter enforces the rest at runtime. Version 1.0 has no return-type annotation.
 - A string index returns a one-character string. A character is one Unicode code point. An index outside the bounds is a runtime error.
 - `null` is a value of type `null`. `null == null` is `benar`. `null` compared with another type is `salah`.
 - Arithmetic, ordering, indexing, a method call, `panjang`, `salin`, and a `pengulangan` source on null are errors. If the checker knows the value is null, it reports a semantic error. If the value becomes null at runtime, the interpreter reports a runtime error.
@@ -290,9 +290,9 @@ Recursion beyond 1000 calls is a runtime error with a friendly message. Depth 10
 
 `kembalikan` outside a function, and `lanjut` or `berhenti` outside a loop, are semantic errors before execution.
 
-The CLI enforces the resource limits in section 8. A trailing LF or CRLF terminator does not count toward a line or buffer limit. The display budget applies only to list expansion. It never truncates a top-level string.
+The CLI enforces the source, language, and REPL limits in section 8. A trailing LF or CRLF terminator does not count toward a line or buffer limit. The display budget applies only to list expansion. It never truncates a top-level string.
 
-The CLI sets no CPU or memory limit for a user program. The internal interpreter exposes `SetStepLimit` and `SetDeadline` for callers in this repository. A host cannot import them in version 0.1.0. A supported public API is planned and is not available in version 0.1.0.
+The CLI sets no CPU or memory limit for a user program. The public Go API in `pkg/basa` exposes `Config.StepLimit`, `Config.Deadline`, and `Config.StateLimit`. The CLI sets none of them. The API is not a sandbox and does not bound memory.
 
 A step limit is not a time bound because one expensive operation can take seconds. The deadline is cooperative. The interpreter applies it periodically and inside the display, copy, and range loops. It is checked before an expensive conversion.
 
@@ -306,7 +306,7 @@ Diagnostic line numbers are session-absolute, including functions defined in an 
 
 Every balanced submission charges the current symbol table. A unit counts one global or function symbol, plus the byte length of its name and each parameter name. The total accumulates across the session. A new symbol is first charged on the following submission. Session work is limited to 5,000,000 units. If the limit is exceeded, the session stops with exit code 1 and asks the user to start a new session.
 
-A line, buffer, or entry limit discards the pending submission and continues the session. The final exit code is 1 in that case.
+A line, buffer, or entry limit discards the pending submission and continues the session. The final exit code is 1 in that case. If the rest of an overlong line exceeds the CLI drain budget, the CLI discards the remaining stream and ends the session.
 
 ### 7.7 Literals and display format
 
@@ -497,11 +497,11 @@ The limits use MiB (mebibytes). One MiB is 1,048,576 bytes. The limits are secur
 | Safe integer | 2^53-1 | Integer literals and integer-shaped conversions above this value are errors. So are range endpoints and integral `+`, `-`, and `*` results, with the range exceptions in section 7.5. Fractional and exponent forms can be larger. |
 | Diagnostic source retention | 8 MiB or 10,000 entries | Older REPL sources can be dropped. The absolute line number remains. |
 | Step limit | Host-set, per `Run` | Bounds statements, loop iterations, and `tanyaAngka` retries. It is not a time bound. |
-| Deadline | Host-set, per `Run` | A cooperative wall-clock check. It is not a real-time guarantee. |
+| Deadline | Host-set, absolute per engine | A cooperative wall-clock check. It is not a real-time guarantee. |
 
 The display budget never truncates a top-level string. Strings pass through intact up to the 10 MiB string limit.
 
-The CLI leaves the step limit and the deadline unlimited. Neither limit replaces process or WASM isolation.
+The CLI leaves the step limit and the deadline unlimited. The public API exposes them through `Config`. The engine state budget is a symbol-table budget, not a language limit. Neither control replaces process or WASM isolation.
 
 ## 9. Examples
 
@@ -542,7 +542,7 @@ An additive language feature can appear in a minor release. Removing behavior, c
 
 A change to a limit is a semantic change when a valid program can observe it.
 
-The public Go API is planned. Its design can change until implementation version 1.0. See [embedding.md](embedding.md).
+The public Go API is in `pkg/basa` on the development branch. It is experimental until implementation version 1.0. See [embedding.md](embedding.md).
 
 ## 11. Not in version 1.0
 
@@ -583,7 +583,7 @@ Version 1.0 is not a public release yet. The corrections below are pre-release c
 | 2026-10-31 | A statically known null, list, or boolean operand is rejected even when the other operand has no known type. | Clarification |
 | 2026-10-31 | A descending range is empty. A one-element range above 2^53-1 is valid. Distinct ascending endpoints must be safe integers. | Clarification |
 | 2026-11-01 | Integral `+`, `-`, and `*` results above 2^53-1 are runtime errors. | Clarification of the safe-integer rule |
-| 2026-11-01 | `SetDeadline` is an internal host control. It is not part of the language syntax or the public API. | Additive host control |
+| 2026-11-01 | The internal `SetDeadline` is not a public method. The public API exposes the same control through `Config.Deadline`. | Additive host control |
 | 2026-11-01 | REPL session work counts symbol-name bytes. Blank and discarded lines count toward absolute line numbers. | Clarification of REPL behavior |
 
 ## 14. Change history

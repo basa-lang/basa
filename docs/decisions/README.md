@@ -41,7 +41,7 @@ Related documents.
 
 Use a four-digit number and a short kebab-case title, for example `0007-file-capability-model.md`.
 
-An accepted record is immutable. To change a decision, add a new record and mark the old one as superseded.
+An accepted record is immutable, except for its status, a supersession note, and a link repair. To change a decision, add a new record and mark the old one as superseded.
 
 ## Index
 
@@ -52,4 +52,5 @@ An accepted record is immutable. To change a decision, add a new record and mark
 | [0003](0003-frozen-v1-specification.md) | Frozen version 1.0 specification | Accepted | 2026-10-31 |
 | [0004](0004-documentation-structure.md) | Documentation structure | Accepted | 2026-11-01 |
 | [0005](0005-branch-strategy.md) | Branch strategy | Accepted | 2026-11-01 |
-| [0006](0006-public-go-api.md) | Public Go API | Accepted | 2026-11-01 |
+| [0006](0006-public-go-api.md) | Public Go API | Superseded by 0007 | 2026-11-01 |
+| [0007](0007-public-api-contract.md) | Public Go API contract | Accepted | 2026-11-02 |

@@ -41,6 +41,7 @@ type stdio struct {
 	writeErr    error
 	readErr     error
 	lastLogical int
+	discard     bool
 }
 
 func newStdio(reader io.Reader, writer io.Writer) *stdio {
@@ -55,7 +56,26 @@ func (s *stdio) Write(text string) {
 		return
 	}
 
-	_, s.writeErr = io.WriteString(s.writer, text)
+	written, err := io.WriteString(s.writer, text)
+
+	if err == nil && written != len(text) {
+		err = io.ErrShortWrite
+	}
+
+	s.writeErr = err
+}
+
+// WriteLine appends a newline. Small lines stay in one write so the adapter
+// does not split them. Large lines avoid a second copy. A writer can still
+// accept part of a line before it fails.
+func (s *stdio) WriteLine(text string) {
+	if len(text) <= 4096 {
+		s.Write(text + "\n")
+		return
+	}
+
+	s.Write(text)
+	s.Write("\n")
 }
 
 // WriteError returns the first error produced while writing program output.
@@ -79,6 +99,10 @@ func (s *stdio) LastLogicalLines() int {
 }
 
 func (s *stdio) ReadLine() (string, bool) {
+	if s.discard || s.readErr != nil {
+		return "", false
+	}
+
 	var builder strings.Builder
 	crCount := 0
 	var previous, tail byte
@@ -103,7 +127,7 @@ func (s *stdio) ReadLine() (string, bool) {
 			cr--
 		}
 
-		if tail == '\r' && err == io.EOF {
+		if tail == '\r' && errors.Is(err, io.EOF) {
 			cr--
 		}
 
@@ -117,7 +141,12 @@ func (s *stdio) ReadLine() (string, bool) {
 	for {
 		chunk, err := s.reader.ReadSlice(byte(10))
 
-		if err != nil && err != io.EOF && err != bufio.ErrBufferFull && s.readErr == nil {
+		if err == bufio.ErrBufferFull && len(chunk) == 0 {
+			s.readErr = io.ErrNoProgress
+			return "", false
+		}
+
+		if err != nil && !errors.Is(err, io.EOF) && err != bufio.ErrBufferFull && s.readErr == nil {
 			s.readErr = err
 		}
 
@@ -126,14 +155,28 @@ func (s *stdio) ReadLine() (string, bool) {
 		// or CRLF. The content limit is enforced again after stripping.
 		if builder.Len()+len(chunk) > maxLineBytes+2 {
 			count(chunk)
+			drained := 0
 
-			for err == bufio.ErrBufferFull {
+			for err == bufio.ErrBufferFull && drained < maxLineBytes {
 				next, nextErr := s.reader.ReadSlice(byte(10))
+
+				if nextErr == bufio.ErrBufferFull && len(next) == 0 {
+					s.readErr = io.ErrNoProgress
+					s.discard = true
+					break
+				}
+
 				count(next)
+				drained += len(next)
 				err = nextErr
 			}
 
-			if err != nil && err != io.EOF && s.readErr == nil {
+			if err == bufio.ErrBufferFull {
+				s.discard = true
+				err = nil
+			}
+
+			if err != nil && !errors.Is(err, io.EOF) && s.readErr == nil {
 				s.readErr = err
 			}
 
@@ -213,13 +256,17 @@ func run(args []string, input io.Reader, output io.Writer, errorOutput io.Writer
 
 	switch command {
 	case "--versi", "-v":
-		if _, err := fmt.Fprintf(output, "Basa %s\n", version); err != nil {
+		ioStream.Write(fmt.Sprintf("Basa %s\n", version))
+
+		if err := ioStream.WriteError(); err != nil {
 			writeOutputError(errorOutput, err)
 			return 1
 		}
 		return 0
 	case "--bantuan", "-h":
-		if _, err := fmt.Fprintln(output, helpText()); err != nil {
+		ioStream.Write(helpText() + "\n")
+
+		if err := ioStream.WriteError(); err != nil {
 			writeOutputError(errorOutput, err)
 			return 1
 		}
@@ -512,19 +559,7 @@ func repl(ioStream *stdio, errorOutput io.Writer) int {
 
 		globals := penafsir.Globals()
 		functions := penafsir.Functions()
-		work := len(globals) + len(functions)
-
-		for name := range globals {
-			work += len(name)
-		}
-
-		for name, params := range functions {
-			work += len(name)
-
-			for _, param := range params {
-				work += len(param.Name)
-			}
-		}
+		work := penafsir.StateUnits()
 
 		if work > 0 && (work > maxReplWork || replWork > maxReplWork-work) {
 			writeBasaError(errorOutput,

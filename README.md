@@ -2,7 +2,7 @@
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. This repository contains the reference implementation (the implementation that defines expected behavior): a tree-walking interpreter (it runs the syntax tree directly) written in Go. The project includes a command-line interface (CLI) and a REPL (read-eval-print loop). It also includes a conformance test suite (tests that compare the implementation with the specification).
 
-Status: early development, version 0.1.0. The language specification is frozen at version 1.0. The Go implementation is the reference for behavior. The project has no public release yet. The public Go API is planned and is not available in version 0.1.0.
+Status: early development, version 0.1.0. The language specification is frozen at version 1.0. The Go implementation is the reference for behavior. The project has no public release yet. The public Go API is available on the development branch in `pkg/basa`. It is experimental and not part of a published release yet.
 
 ## Why Basa
 
@@ -124,7 +124,7 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 | [docs/engineering.md](docs/engineering.md) | Setup, branches, release, and troubleshooting |
 | [docs/testing.md](docs/testing.md) | Test levels, CI matrix, and known gaps |
 | [docs/roadmap.md](docs/roadmap.md) | Direction and proposed language work |
-| [docs/embedding.md](docs/embedding.md) | Host integration and the planned Go API |
+| [docs/embedding.md](docs/embedding.md) | Host integration and the public Go API |
 | [docs/decisions/README.md](docs/decisions/README.md) | Decision records |
 | [AGENTS.md](AGENTS.md) | Operating handbook and knowledge base entry point for AI agents and maintainers |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting and security scope |
@@ -135,7 +135,7 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 Format, vet, and test:
 
 ```sh
-gofmt -w cmd internal tests
+gofmt -w cmd internal pkg tests
 go vet ./...
 go test ./...
 ```
@@ -154,7 +154,7 @@ go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. It is not a sandbox.
 
-The supported public Go API is not available in version 0.1.0. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
+The public Go API is available on the development branch. It exposes a step limit, a deadline, and a state budget, but it is not a sandbox and not a memory bound. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
 
 Do not expose the CLI to untrusted code. Run it in a separate process with OS memory and time limits, or in a WASM sandbox. See [SECURITY.md](SECURITY.md) for the reporting policy and the full boundary.
 

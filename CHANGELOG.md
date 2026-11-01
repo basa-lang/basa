@@ -4,6 +4,24 @@ This file documents all notable changes to this project. The project uses semant
 
 ## Unreleased
 
+- Added the public Go API in `pkg/basa`: `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, opaque `Value`, public errors, and step, deadline, and state limits.
+- Added `Config.StateLimit`, constant-time state-unit accounting, a single-entry check cache, and unchanged-function registration deduplication.
+- Added checker base maps for initial globals and functions to avoid O(state) copies on stateful checks. Added a safe post-run check-cache update when globals did not change.
+- Updated the global and function snapshots incrementally and used constant-time state units in the REPL work cap.
+- Added a flat-list equality fast path. A 1,000-element list comparison is now allocation-free.
+- Fixed the overlong input drain that could hang a host on an endless line. The CLI REPL drains a bounded amount and enters a discard state. The public API returns a bounded sentinel and discards the rest of the stream without draining.
+- The checker now enforces parameter type annotations at call sites, including parameters supplied by an earlier engine run.
+- A trailing top-level function declaration now leaves `Result.Value` as `Nothing` instead of the previous expression value.
+- Fixed nested `nothing` equality and nil-list equality. The 1,000-element flat-list display benchmark now uses one allocation, and a large top-level string output no longer copies the string to append a newline.
+- A static string literal no longer copies the value on each evaluation, and an oversized literal still reports the string limit.
+- Refreshed cached function parameter positions for body-only replacements and refreshed the defining file when the same syntax tree runs under a new file name.
+- The engine check cache now uses a program identity instead of retaining the syntax tree. `RunSource` clears the compiled-program cache, including after a failed parse or check.
+- Added checker tests for redeclaration, replacement, parameter types, and borrowed initial-state maps.
+- Sanitized public error fields, including the state-limit file. Function runtime errors now report the file that defined the function, including an empty name.
+- Bounded input chunks through the buffered reader, stopped further reads after a retained read error, and guarded empty `bufio.ErrBufferFull` responses in the public API and the CLI REPL.
+- Counted `panjang` on strings without building a `[]rune`. A bounded count cache keeps repeated calls on the same long string cheap.
+- Handled typed-nil streams, short writes, and wrapped `io.EOF` in the public IO adapter.
+- Added external API tests, examples, benchmarks, and `FuzzPublicAPI`. CI and release verification now fuzz the public API, and formatting checks include `pkg`.
 - Updated GitHub Actions to the Node 24 releases: checkout v7.0.1, setup-go v7.0.0, upload-artifact v7.0.2, download-artifact v8.0.2, and attest-build-provenance v4.2.2.
 - Disabled the unused Go module cache in the CI and release workflows.
 - Documented the branch protection limitation for private repositories on the GitHub Free plan.

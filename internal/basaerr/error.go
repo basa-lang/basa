@@ -303,6 +303,13 @@ func renderedWidth(line string, count int) int {
 	return width
 }
 
+// Sanitize makes text safe for a terminal or a log line. It escapes control
+// and format characters. Code, identifiers, and quoted source text stay
+// readable.
+func Sanitize(text string) string {
+	return sanitize(text)
+}
+
 func sanitize(text string) string {
 	var builder strings.Builder
 
@@ -311,6 +318,12 @@ func sanitize(text string) string {
 	}
 
 	return builder.String()
+}
+
+// SanitizeCorrection keeps a corrected source line copyable by expanding tabs
+// to spaces. Other control characters still use visible escapes.
+func SanitizeCorrection(text string) string {
+	return sanitizeCorrection(text)
 }
 
 // sanitizeCorrection keeps a corrected source line copyable by expanding tabs
