@@ -53,3 +53,4 @@ An accepted record is immutable. To change a decision, add a new record and mark
 | [0004](0004-documentation-structure.md) | Documentation structure | Accepted | 2026-11-01 |
 | [0005](0005-branch-strategy.md) | Branch strategy | Accepted | 2026-11-01 |
 | [0006](0006-public-go-api.md) | Public Go API | Accepted | 2026-11-01 |
+| [0007](0007-public-api-contract.md) | Public Go API contract | Accepted | 2026-11-02 |

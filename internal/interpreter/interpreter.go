@@ -164,6 +164,12 @@ func (i *Interpreter) SetDeadline(deadline time.Time) {
 	i.deadlineTicks = 0
 }
 
+// SetFile changes the file name used by runtime diagnostics. The public API
+// uses it when one engine runs programs with different file names.
+func (i *Interpreter) SetFile(file string) {
+	i.file = file
+}
+
 func (i *Interpreter) deadlineExpired() bool {
 	return !i.deadline.IsZero() && time.Now().After(i.deadline)
 }
