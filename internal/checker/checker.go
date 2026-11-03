@@ -40,6 +40,12 @@ var methodNames = map[string]bool{
 	"tambah": true,
 }
 
+// IsReservedName reports whether name is a keyword, type name, built-in, or
+// reserved method name.
+func IsReservedName(name string) bool {
+	return reserved[name] || typeNames[name] || builtins.IsBuiltin(name) || methodNames[name]
+}
+
 type Binding struct {
 	TypeName string
 }
@@ -47,6 +53,7 @@ type Binding struct {
 type Scope struct {
 	parent *Scope
 	names  map[string]Binding
+	base   map[string]string
 }
 
 func newScope(parent *Scope) *Scope {
@@ -56,18 +63,40 @@ func newScope(parent *Scope) *Scope {
 	}
 }
 
+func newBaseScope(base map[string]string) *Scope {
+	return &Scope{
+		names: make(map[string]Binding),
+		base:  base,
+	}
+}
+
 func (s *Scope) declare(name string, typeName string) {
 	s.names[name] = Binding{TypeName: typeName}
 }
 
 func (s *Scope) lookupLocal(name string) (Binding, bool) {
-	binding, ok := s.names[name]
-	return binding, ok
+	if binding, ok := s.names[name]; ok {
+		return binding, true
+	}
+
+	if s.base != nil {
+		if typeName, ok := s.base[name]; ok {
+			return Binding{TypeName: typeName}, true
+		}
+	}
+
+	return Binding{}, false
 }
 
 func (s *Scope) lookup(name string) (*Scope, Binding, bool) {
 	if binding, ok := s.names[name]; ok {
 		return s, binding, true
+	}
+
+	if s.base != nil {
+		if typeName, ok := s.base[name]; ok {
+			return s, Binding{TypeName: typeName}, true
+		}
 	}
 
 	if s.parent != nil {
@@ -80,6 +109,7 @@ func (s *Scope) lookup(name string) (*Scope, Binding, bool) {
 type Options struct {
 	InitialGlobals       map[string]string
 	InitialFunctions     map[string][]ast.Param
+	HostFunctions        map[string]int
 	AllowGlobalRedeclare bool
 	AllowFunctionReplace bool
 }
@@ -93,31 +123,47 @@ type Context struct {
 }
 
 type Checker struct {
-	program      *ast.Program
-	options      Options
-	file         string
-	global       *Scope
-	functions    map[string][]ast.Param
-	initialFuncs map[string]bool
-	err          *basaerr.Error
+	program        *ast.Program
+	options        Options
+	file           string
+	global         *Scope
+	functions      map[string][]ast.Param
+	hasGlobalDecls bool
+	err            *basaerr.Error
 }
 
 func New(program *ast.Program, options Options, file string) *Checker {
-	checker := &Checker{
-		program:      program,
-		options:      options,
-		file:         file,
-		global:       newScope(nil),
-		functions:    make(map[string][]ast.Param),
-		initialFuncs: make(map[string]bool),
+	return &Checker{
+		program:   program,
+		options:   options,
+		file:      file,
+		global:    newBaseScope(options.InitialGlobals),
+		functions: make(map[string][]ast.Param),
+	}
+}
+
+func (c *Checker) functionParams(name string) ([]ast.Param, bool) {
+	if params, ok := c.functions[name]; ok {
+		return params, true
 	}
 
-	for name, params := range options.InitialFunctions {
-		checker.functions[name] = params
-		checker.initialFuncs[name] = true
-	}
+	params, ok := c.options.InitialFunctions[name]
+	return params, ok
+}
 
-	return checker
+func (c *Checker) functionExists(name string) bool {
+	_, ok := c.functionParams(name)
+	return ok
+}
+
+func (c *Checker) isInitialFunction(name string) bool {
+	_, ok := c.options.InitialFunctions[name]
+	return ok
+}
+
+func (c *Checker) hostFunctionArity(name string) (int, bool) {
+	arity, ok := c.options.HostFunctions[name]
+	return arity, ok
 }
 
 func (c *Checker) Check() error {
@@ -141,12 +187,10 @@ func (c *Checker) Check() error {
 		DeclaredGlobals: make(map[string]bool),
 	}
 
-	topScope := newScope(nil)
+	topScope := c.global
 
-	if c.options.InitialGlobals != nil {
-		for name, typeName := range c.options.InitialGlobals {
-			topScope.declare(name, typeName)
-		}
+	if c.hasGlobalDecls {
+		topScope = newBaseScope(c.options.InitialGlobals)
 	}
 
 	for _, statement := range c.program.Statements {
@@ -186,9 +230,9 @@ func (c *Checker) collectFunctions() {
 			return
 		}
 
-		if _, exists := c.functions[function.Name]; exists {
+		if c.functionExists(function.Name) {
 			allowed := c.options.AllowFunctionReplace &&
-				c.initialFuncs[function.Name] &&
+				c.isInitialFunction(function.Name) &&
 				!declaredInProgram[function.Name]
 
 			if !allowed {
@@ -224,17 +268,20 @@ func (c *Checker) collectFunctions() {
 }
 
 func (c *Checker) collectGlobals() {
-	initial := make(map[string]bool)
-	initialTypes := make(map[string]string)
+	hasDeclarations := false
 
-	if c.options.InitialGlobals != nil {
-		for name, typeName := range c.options.InitialGlobals {
-			c.global.declare(name, typeName)
-			initial[name] = true
-			initialTypes[name] = typeName
+	for _, statement := range c.program.Statements {
+		if _, ok := statement.(*ast.VarDecl); ok {
+			hasDeclarations = true
+			break
 		}
 	}
 
+	if !hasDeclarations {
+		return
+	}
+
+	c.hasGlobalDecls = true
 	declared := make(map[string]bool)
 	declaredTypes := make(map[string]string)
 	unknownTypes := make(map[string]bool)
@@ -251,15 +298,16 @@ func (c *Checker) collectGlobals() {
 			return
 		}
 
-		if _, exists := c.functions[declaration.Name]; exists {
+		if c.functionExists(declaration.Name) {
 			c.fail(declaration.Pos,
 				fmt.Sprintf("Nama %q sudah dipakai sebagai fungsi.", declaration.Name),
 				"Gunakan nama variabel lain.")
 			return
 		}
 
+		initialType, isInitial := c.options.InitialGlobals[declaration.Name]
 		allowedRedeclare := c.options.AllowGlobalRedeclare &&
-			initial[declaration.Name] &&
+			isInitial &&
 			!declared[declaration.Name]
 
 		_, existsLocal := c.global.lookupLocal(declaration.Name)
@@ -271,7 +319,7 @@ func (c *Checker) collectGlobals() {
 			return
 		}
 
-		if initialType, seen := initialTypes[declaration.Name]; seen && initialType != declaration.TypeName {
+		if isInitial && initialType != declaration.TypeName {
 			// A function body may run before or after this redeclaration, so
 			// neither the old nor the new static type is safe for the body.
 			unknownTypes[declaration.Name] = true
@@ -300,7 +348,7 @@ func (c *Checker) checkFunction(function *ast.FuncDecl) {
 	params := make(map[string]bool)
 
 	for _, param := range function.Params {
-		if _, exists := c.functions[param.Name]; exists {
+		if c.functionExists(param.Name) {
 			c.fail(param.Pos,
 				fmt.Sprintf("Parameter %q memakai nama fungsi.", param.Name),
 				"Gunakan nama parameter lain.")
@@ -355,7 +403,7 @@ func (c *Checker) checkStatement(
 				return
 			}
 
-			if _, exists := c.functions[node.Name]; exists {
+			if c.functionExists(node.Name) {
 				c.fail(node.Pos,
 					fmt.Sprintf("Nama %q sudah dipakai sebagai fungsi.", node.Name),
 					"Gunakan nama variabel lain.")
@@ -428,7 +476,7 @@ func (c *Checker) checkStatement(
 			return
 		}
 
-		if _, exists := c.functions[node.Name]; exists {
+		if c.functionExists(node.Name) {
 			c.fail(node.Pos,
 				fmt.Sprintf("Nama %q sudah dipakai sebagai fungsi.", node.Name),
 				"Gunakan nama variabel loop lain.")
@@ -519,7 +567,7 @@ func (c *Checker) checkAssign(
 		return
 	}
 
-	if _, exists := c.functions[name]; exists {
+	if c.functionExists(name) {
 		c.fail(pos, fmt.Sprintf("Nama %q adalah fungsi, bukan variabel.", name),
 			"Gunakan nama variabel lain.")
 		return
@@ -563,7 +611,7 @@ func (c *Checker) checkGlobal(node *ast.Global, scope *Scope, context *Context) 
 		return
 	}
 
-	if _, exists := c.functions[node.Name]; exists {
+	if c.functionExists(node.Name) {
 		c.fail(node.Pos, fmt.Sprintf("Nama %q adalah fungsi, bukan variabel global.", node.Name), "")
 		return
 	}
@@ -688,14 +736,31 @@ func (c *Checker) checkExpression(expression ast.Expr, scope *Scope, context *Co
 			return
 		}
 
-		if node.Name != "tambah" {
-			c.fail(node.Pos, fmt.Sprintf("Method %q tidak dikenal.", node.Name),
-				"MVP hanya menyediakan method tambah untuk list.")
-			return
-		}
+		switch node.Name {
+		case "tambah":
+			if len(node.Args) != 1 {
+				c.fail(node.Pos, fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+				return
+			}
+		case "ganti":
+			if len(node.Args) != 2 {
+				c.fail(node.Pos,
+					fmt.Sprintf("Method ganti membutuhkan 2 argumen, bukan %d.", len(node.Args)),
+					"Berikan indeks dan nilai_baru.")
+				return
+			}
 
-		if len(node.Args) != 1 {
-			c.fail(node.Pos, fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+			indexType := c.staticType(node.Args[0], scope)
+
+			if indexType != "" && indexType != "number" {
+				c.fail(expressionPosition(node.Args[0]),
+					fmt.Sprintf("Indeks ganti harus number, bukan %s.", indexType),
+					"Gunakan indeks bertipe number.")
+				return
+			}
+		default:
+			c.fail(node.Pos, fmt.Sprintf("Method %q tidak dikenal.", node.Name),
+				"Gunakan method tambah atau ganti untuk list.")
 			return
 		}
 
@@ -703,7 +768,7 @@ func (c *Checker) checkExpression(expression ast.Expr, scope *Scope, context *Co
 
 		if static != "" && static != "list" {
 			c.fail(expressionPosition(node.Object),
-				fmt.Sprintf("Method tambah hanya berlaku untuk list, bukan %s.", static), "")
+				fmt.Sprintf("Method %s hanya berlaku untuk list, bukan %s.", node.Name, static), "")
 		}
 
 	case *ast.Index:
@@ -826,12 +891,39 @@ func (c *Checker) checkRangeEndpoint(expression ast.Expr, scope *Scope) {
 }
 
 func (c *Checker) checkCall(call *ast.Call, scope *Scope) {
-	if params, exists := c.functions[call.Name]; exists {
+	if arity, exists := c.hostFunctionArity(call.Name); exists {
+		if len(call.Args) != arity {
+			c.fail(call.Pos,
+				fmt.Sprintf("Fungsi host %s membutuhkan %d argumen, bukan %d.",
+					call.Name, arity, len(call.Args)), "")
+		}
+
+		return
+	}
+
+	if params, exists := c.functionParams(call.Name); exists {
 		if len(call.Args) != len(params) {
 			c.fail(call.Pos,
 				fmt.Sprintf("Fungsi %s membutuhkan %d argumen, bukan %d.",
 					call.Name, len(params), len(call.Args)), "")
+			return
 		}
+
+		for index, param := range params {
+			if param.TypeName == "" {
+				continue
+			}
+
+			argumentType := c.staticType(call.Args[index], scope)
+			if argumentType != "" && argumentType != param.TypeName {
+				c.fail(expressionPosition(call.Args[index]),
+					fmt.Sprintf("Parameter %q pada fungsi %s harus %s, bukan %s.",
+						param.Name, call.Name, param.TypeName, argumentType),
+					fmt.Sprintf("Berikan nilai bertipe %s.", param.TypeName))
+				return
+			}
+		}
+
 		return
 	}
 
@@ -904,7 +996,13 @@ func (c *Checker) checkCall(call *ast.Call, scope *Scope) {
 }
 
 func (c *Checker) checkVariable(name string, pos ast.Position, scope *Scope) {
-	if _, exists := c.functions[name]; exists {
+	if _, ok := c.hostFunctionArity(name); ok {
+		c.fail(pos, fmt.Sprintf("%q adalah fungsi host dan tidak dapat dipakai sebagai nilai.", name),
+			"Panggil dengan tanda kurung, misalnya nama(...).")
+		return
+	}
+
+	if c.functionExists(name) {
 		c.fail(pos, fmt.Sprintf("Nama fungsi %q tidak dapat dipakai sebagai nilai.", name),
 			"Panggil dengan tanda kurung, misalnya nama(...).")
 		return
@@ -933,6 +1031,11 @@ func (c *Checker) checkVariable(name string, pos ast.Position, scope *Scope) {
 
 func (c *Checker) ensureNameAllowed(name string, pos ast.Position) {
 	if c.err != nil {
+		return
+	}
+
+	if _, ok := c.hostFunctionArity(name); ok {
+		c.fail(pos, fmt.Sprintf("%q adalah nama fungsi host dan tidak dapat dipakai sebagai nama sendiri.", name), "")
 		return
 	}
 

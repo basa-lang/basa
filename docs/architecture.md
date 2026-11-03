@@ -12,7 +12,7 @@ The implementation follows these constraints:
 - The language has no network access and cannot read or write files. See [../SECURITY.md](../SECURITY.md) for the boundary.
 - The interpreter is single-threaded and starts no goroutines.
 - Each interpreter instance owns its own global scope. There is no shared mutable state between instances.
-- Packages under `internal/` are private to this module. A public Go API is planned under `pkg/basa`.
+- Packages under `internal/` are private to this module. The public Go API lives in `pkg/basa` on the development branch.
 
 ## 2. Pipeline
 
@@ -36,6 +36,7 @@ Supporting packages:
 | `internal/value` | Defines runtime values, display, equality, copying, type names, number parsing, and value limits. |
 | `internal/basaerr` | Defines the single error type and the diagnostic formatter. |
 | `internal/builtins` | Defines the built-in names and arities shared by the checker and the interpreter. |
+| `pkg/basa` | Public in-process API. It wraps the pipeline and exposes configuration, host functions, programs, results, values, errors, and engine state. |
 
 ## 3. Package map
 
@@ -51,14 +52,17 @@ Supporting packages:
 │   ├── lexer/                 Source to tokens
 │   ├── parser/                Tokens to AST
 │   └── value/                 Runtime values and value limits
+├── cmd/basa-playground/       Local static server for the playground
 ├── examples/                  Runnable Basa programs
-├── scripts/                   Release tag validator, docs link checker, and tests
+├── pkg/basa/                  Public in-process API
+├── playground/                Browser WASM playground
+├── scripts/                   Release, docs, and playground build helpers
 ├── tests/                     Conformance and fuzz tests, and testdata
 ├── docs/                      Knowledge base
 └── .github/                   CI, release workflow, and Dependabot
 ```
 
-The `internal/` path is a Go rule. A package under `internal/` is importable only by code in this module. The rule prevents an accidental public API before the project defines one. A future `pkg/basa` package will provide the supported API that runs in the host process.
+The `internal/` path is a Go rule. A package under `internal/` is importable only by code in this module. The rule keeps the implementation private. The supported host API is `pkg/basa`.
 
 ## 4. Data flow and state
 
@@ -70,11 +74,13 @@ The interpreter owns:
 - The call stack.
 - The depth counter that expressions and blocks share.
 - The optional step counter and deadline.
-- The optional cache of string runes (code points). The cache is bounded by 4 MiB of source text and 64 entries.
+- The optional string rune cache and rune-count cache. Both share one 4 MiB source-text budget and one 64-entry budget.
 
 Runtime values are `float64`, `string`, `bool`, `value.NullType`, `*value.List`, and the internal `value.NothingType` marker for a procedure call. A string is immutable. A list uses reference semantics. `salin` returns a deep copy.
 
 The REPL creates one interpreter and keeps it alive for the session. Each submission runs through the lexer, parser, checker, and interpreter. The checker receives the current global types and the current function names. The REPL allows a global redeclaration and a function replacement so a user can correct an earlier entry.
+
+The `pkg/basa` API uses the same pipeline. `Compile` runs the lexer, parser, and a state-free checker pass. `Engine.RunSource` clears the compiled-program cache on entry and checks against the current engine state. `Engine.Run` keeps a single-entry check cache. It rechecks on the first run, on a different compiled `Program` identity, and after the checker-visible state changes. The engine tracks its symbol-table units in constant time. It also skips re-registering the exact same syntax tree, such as a repeated `Engine.Run` of one `Program`.
 
 ## 5. Error flow
 
@@ -89,7 +95,7 @@ The kinds are:
 | `Runtime` | Interpreter | 1 |
 | `Usage` | CLI argument, file handling, or a REPL limit | 2 for the CLI, 1 for the REPL |
 
-The session-work limit ends the session immediately with exit code 1. The line, buffer, and entry limits discard the pending submission and continue the session. The final exit code is 1. The kind describes the error category. The process that receives the error decides the exit code.
+The session-work limit ends the session immediately with exit code 1. The line, buffer, and entry limits discard the pending submission and continue the session. The final exit code is 1. If the rest of an overlong line exceeds the CLI drain budget, the CLI discards the remaining stream and ends the session. The kind describes the error category. The process that receives the error decides the exit code.
 
 `basaerr.Format` renders an error against the current source. `basaerr.FormatAt` renders an error against a local source line while keeping a session-absolute header line. The formatter adds the source line, a caret, the suggestion, the correction under `Maksud Anda:`, and the hint under `Petunjuk:`.
 
@@ -103,7 +109,7 @@ The limits use MiB (mebibytes). One MiB is 1,048,576 bytes.
 
 | Limit | Enforced in | Mechanism |
 |---|---|---|
-| Source size 5 MiB | `cmd/basa` | `maxSourceBytes`, enforced before and after opening the file, and during the read. |
+| Source size 5 MiB | `cmd/basa` and `pkg/basa` | `maxSourceBytes` in the CLI and `MaxSourceBytes` in the API. |
 | Token count 200,000 | `internal/lexer` and `internal/parser` | `lexer.MaxTokens` and `parser.maxTokens`. |
 | Parser nesting 512 | `internal/parser` | `maxDepth`. |
 | Call depth 1000 | `internal/interpreter` | `maxCallDepth`. |
@@ -114,16 +120,17 @@ The limits use MiB (mebibytes). One MiB is 1,048,576 bytes.
 | List display 1,000,000 runes | `internal/value` | `MaxDisplayRunes`. |
 | List display and copy depth 1000 | `internal/value` | `MaxValueDepth`. |
 | Safe integer 2^53-1 | `internal/lexer`, `internal/value`, and `internal/interpreter` | `MaxSafeInteger` and explicit result checks. |
-| `tanya` input 1 MiB | `internal/interpreter` | `maxInputBytes`. |
+| `tanya` input 1 MiB | `internal/interpreter` and `pkg/basa` | `MaxInputBytes` in the interpreter and the bounded API reader. |
 | REPL line content 1 MiB | `cmd/basa` | `maxLineBytes`. |
 | REPL buffer content 1 MiB | `cmd/basa` | `maxReplBufferBytes`. |
 | REPL entry 10,000 logical lines | `cmd/basa` | `maxReplLines`. |
 | REPL session work 5,000,000 symbol units | `cmd/basa` | `maxReplWork`. |
 | Diagnostic source retention 8 MiB or 10,000 entries | `cmd/basa` | `maxReplSourceBytes` and `maxReplSourceEntries`. |
-| Step limit | `internal/interpreter` | The internal `SetStepLimit`, enforced by statements, loop iterations, and `tanyaAngka` retries. |
-| Deadline | `internal/interpreter` | The internal `SetDeadline`, enforced by `enterDepth`, `tick`, expensive display, copy, and range loops, and before a conversion. |
+| Engine state budget | `pkg/basa` | `Config.StateLimit` or `MaxEngineStateUnits`, checked against `interpreter.StateUnits` before each run. |
+| Step limit | `internal/interpreter` and `pkg/basa` | `Config.StepLimit` and the internal `SetStepLimit`, enforced by statements, loop iterations, and `tanyaAngka` retries. |
+| Deadline | `internal/interpreter` and `pkg/basa` | `Config.Deadline` and the internal `SetDeadline`, enforced by `enterDepth`, `tick`, expensive display, copy, and range loops, and before a conversion. |
 
-The limit table in [design.md](design.md) is the normative list for users. The step and deadline controls are internal and are not part of a public API in version 0.1.0.
+The limit table in [design.md](design.md) is the normative list for language users. The step, deadline, and engine state controls are exposed through the public API. They are not a sandbox and do not bound memory.
 
 ## 7. CLI and REPL
 
@@ -152,28 +159,36 @@ The lexer strips one leading BOM. It rejects a second BOM and invalid UTF-8 as s
 
 On Unix, `signal_unix.go` ignores SIGPIPE. A closed output pipe then reaches the normal write-error path.
 
-The REPL reads logical lines, tracks open delimiters, and runs one balanced submission at a time. A logical line ends with LF, CRLF, or CR. It keeps an absolute line counter, a bounded list of submission sources for diagnostics, and a session work counter. A blank line and a discarded line still advance the absolute line number. A discard happens when a line is too long, the buffer is too large, or the entry exceeds the line cap.
+The REPL reads logical lines, tracks open delimiters, and runs one balanced submission at a time. A logical line ends with LF, CRLF, or CR. It keeps an absolute line counter, a bounded list of submission sources for diagnostics, and a session work counter. A blank line and a discarded line still advance the absolute line number. A line that is too long, a buffer that is too large, or an entry above the line cap causes a discard.
 
 ## 8. Concurrency and determinism
 
 The interpreter uses no goroutines and no shared mutable state across instances. Two interpreters can run in separate goroutines without sharing a scope, a cache, or a limit counter.
 
-The language has no clock, random source, network, or file input. A program with the same source and input produces the same output and exit code. A host-set deadline is an external control. A run that hits the deadline can stop at a different point, so the deadline is not part of the language's deterministic result.
+The language has no clock, random source, network, or file input. A program that does not call a host function produces the same output and exit code for the same source and input. A host-set deadline is an external control. A run that hits the deadline can stop at a different point, so the deadline is not part of the language's deterministic result.
 
 ## 9. Public API
 
-Version 0.1.0 has no public Go API. The `internal/` rule blocks an external import. The supported integration path is the CLI as a subprocess. See [embedding.md](embedding.md).
+The public API is `pkg/basa` on the development branch. It is experimental until implementation version 1.0 and is not part of a published release yet. See [embedding.md](embedding.md) and [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md).
 
-The planned `pkg/basa` package will provide:
+The API provides:
 
-- `Config` with IO, step limit, and deadline.
+- `Config` with input, output, step limit, deadline, and engine state limit.
 - A stateful `Engine` for repeated runs.
-- Stateless helper functions for one run.
-- A reusable `Program` from `Compile`.
-- A `Result` from `Run`.
-- An opaque public `Value`.
+- `Compile` and a reusable `Program`.
+- `Engine.Run` and `Engine.RunSource`.
+- A stateless `Run` helper.
+- A `Result` with an opaque `Value`.
+- Host functions with an explicit arity and callback.
+- A public `Error` with kind, position, suggestion, hint, and correction.
 
-The API is experimental until implementation version 1.0.
+`pkg/basa` wraps the same lexer, parser, checker, and interpreter. It enforces the source size, input line, step, deadline, and engine state limits. Host callbacks are trusted code outside those limits. It returns errors instead of printing them.
+
+A `Program` is immutable and safe to reuse across engines. An `Engine` is not safe for concurrent use. One engine is one trust boundary: it owns its globals, functions, and streams, including buffered input. Two engines share no mutable state unless the host passes a `Value` from one engine to the other.
+
+The engine state budget counts globals, functions, names, and parameter names. It is a symbol-table budget, not a memory bound. Global values and retained function bodies are outside it. The deadline is cooperative and does not cover parsing, checking, blocking host I/O, or every large value operation.
+
+The API is not a sandbox. Untrusted programs need a separate process with OS limits or a WASM sandbox.
 
 ## 10. Extending the pipeline
 
@@ -205,14 +220,14 @@ The tree-walking interpreter is small and easy to change. It is slower than a by
 
 One number type keeps the language small. The safe-integer rule prevents silent rounding above 2^53-1 while fractional and exponent forms stay available.
 
-Immutable strings and reference lists are predictable. The lack of index assignment keeps the current value model simple. P10 records the cost for users.
+Immutable strings and reference lists are predictable. `ganti` adds one checked mutation path without a general index assignment. P10 records the decision.
 
 Top-level functions only keep name resolution and hoisting simple. The language has no closures.
 
 The rule that uses only the standard library keeps the build reproducible and the attack surface small. It also means the project must write its own tooling.
 
-The CLI is not a sandbox. Isolation belongs to the host process or the browser. A future playground must use a separate process with OS limits or a WASM runtime.
+The CLI is not a sandbox. Isolation belongs to the host process or the browser. The playground runs the interpreter in browser WASM. Its local server sends static files only.
 
 ## 12. Known gaps
 
-The language gaps are in [design.md](design.md) section 11. This implementation has no bytecode compiler or virtual machine. It has no public Go API in version 0.1.0, and no automated race test because the default build does not enable cgo. A browser playground needs process or WASM isolation.
+The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has host functions and list inspection, but no function values or deep host mutation API. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo and builds the browser WASM playground.

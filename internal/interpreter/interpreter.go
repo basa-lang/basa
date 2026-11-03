@@ -19,10 +19,11 @@ const (
 	maxRangeElements     = 10_000_000
 	maxMaterializedRange = 1_000_000
 	maxEvalDepth         = 10_000
-	maxInputBytes        = 1 << 20
-	// The cache budget counts source bytes, while a cached []rune can retain
-	// up to four times that amount. Four MiB allows a few medium strings to
-	// stay cached without letting the rune cache grow without bound.
+	// MaxInputBytes is the largest input line that tanya and tanyaAngka accept.
+	MaxInputBytes = 1 << 20
+	// The cache budget counts source bytes. One budget is shared by the rune
+	// cache and the rune-count cache. A cached []rune can retain up to four
+	// times the source size, so four MiB keeps both caches bounded.
 	maxCachedStringBytes  = 4 << 20
 	maxStringCacheEntries = 64
 )
@@ -37,6 +38,12 @@ type IO interface {
 // write failure, such as a full disk or a closed pipe.
 type writeErrorProvider interface {
 	WriteError() error
+}
+
+// lineWriter is implemented by IO adapters that can append a newline without
+// copying a large display string.
+type lineWriter interface {
+	WriteLine(text string)
 }
 
 // readErrorProvider is implemented by IO adapters that retain the first
@@ -93,6 +100,15 @@ type FunctionInfo struct {
 	Params          []ast.Param
 	Body            []ast.Stmt
 	DeclaredGlobals map[string]bool
+	Node            *ast.FuncDecl
+	Units           int
+	File            string
+}
+
+// HostFunction is a native function supplied by an embedding host.
+type HostFunction struct {
+	Arity int
+	Call  func(args []value.Value) (value.Value, error)
 }
 
 type returnSignal struct {
@@ -116,33 +132,39 @@ func (continueSignal) Error() string {
 }
 
 type Interpreter struct {
-	global          *Scope
-	functions       map[string]*FunctionInfo
-	io              IO
-	file            string
-	depth           int
-	evalDepth       int
-	steps           int
-	stepLimit       int
-	deadline        time.Time
-	deadlineTicks   int
-	stringRunes     map[string][]rune
-	stringRuneBytes int
-	globalsVersion  int
-	globalsCache    map[string]string
-	globalsCachedAt int
-	functionsCache  map[string][]ast.Param
-	functionsCached int
-	functionsVer    int
+	global           *Scope
+	functions        map[string]*FunctionInfo
+	hostFunctions    map[string]HostFunction
+	io               IO
+	file             string
+	depth            int
+	evalDepth        int
+	steps            int
+	stepLimit        int
+	deadline         time.Time
+	deadlineTicks    int
+	stringRunes      map[string][]rune
+	stringRuneBytes  int
+	stringCounts     map[string]int
+	stringCountBytes int
+	stateUnits       int
+	globalsVersion   int
+	globalsCache     map[string]string
+	globalsCachedAt  int
+	functionsCache   map[string][]ast.Param
+	functionsCached  int
+	functionsVer     int
 }
 
 func New(io IO, file string) *Interpreter {
 	return &Interpreter{
-		global:      newScope(nil),
-		functions:   make(map[string]*FunctionInfo),
-		io:          io,
-		file:        file,
-		stringRunes: make(map[string][]rune),
+		global:        newScope(nil),
+		functions:     make(map[string]*FunctionInfo),
+		hostFunctions: make(map[string]HostFunction),
+		io:            io,
+		file:          file,
+		stringRunes:   make(map[string][]rune),
+		stringCounts:  make(map[string]int),
 	}
 }
 
@@ -162,6 +184,18 @@ func (i *Interpreter) SetStepLimit(limit int) {
 func (i *Interpreter) SetDeadline(deadline time.Time) {
 	i.deadline = deadline
 	i.deadlineTicks = 0
+}
+
+// SetHostFunctions installs native functions for this interpreter. Host
+// functions are trusted code and are not covered by the language limits.
+func (i *Interpreter) SetHostFunctions(functions map[string]HostFunction) {
+	i.hostFunctions = functions
+}
+
+// SetFile changes the file name used by runtime diagnostics. The public API
+// uses it when one engine runs programs with different file names.
+func (i *Interpreter) SetFile(file string) {
+	i.file = file
 }
 
 func (i *Interpreter) deadlineExpired() bool {
@@ -210,6 +244,7 @@ func (i *Interpreter) Run(program *ast.Program) (value.Value, error) {
 
 	for _, statement := range program.Statements {
 		if _, ok := statement.(*ast.FuncDecl); ok {
+			last = value.Nothing
 			continue
 		}
 
@@ -234,7 +269,22 @@ func (i *Interpreter) Run(program *ast.Program) (value.Value, error) {
 // treat a zero exit code as successful delivery.
 func (i *Interpreter) write(pos ast.Position, text string) error {
 	i.io.Write(text)
+	return i.writeError(pos)
+}
 
+// writeLine appends a newline without building a second copy of text. The
+// fallback keeps custom IO adapters that implement only Write working.
+func (i *Interpreter) writeLine(pos ast.Position, text string) error {
+	if writer, ok := i.io.(lineWriter); ok {
+		writer.WriteLine(text)
+	} else {
+		i.io.Write(text + "\n")
+	}
+
+	return i.writeError(pos)
+}
+
+func (i *Interpreter) writeError(pos ast.Position) error {
 	provider, ok := i.io.(writeErrorProvider)
 
 	if !ok {
@@ -277,19 +327,43 @@ func (i *Interpreter) runesFor(text string) []rune {
 		return runes
 	}
 
-	if len(i.stringRunes) >= maxStringCacheEntries ||
-		i.stringRuneBytes+len(text) > maxCachedStringBytes {
-		i.stringRunes = make(map[string][]rune)
-		i.stringRuneBytes = 0
-	}
-
+	i.trimStringCaches(len(text))
 	i.stringRunes[text] = runes
 	i.stringRuneBytes += len(text)
 	return runes
 }
 
-// Globals returns a read-only snapshot of global names and annotations.
-// Callers must not mutate the returned map.
+func (i *Interpreter) countRunes(text string) int {
+	if count, found := i.stringCounts[text]; found {
+		return count
+	}
+
+	count := utf8.RuneCountInString(text)
+
+	if len(text) > maxCachedStringBytes {
+		return count
+	}
+
+	i.trimStringCaches(len(text))
+	i.stringCounts[text] = count
+	i.stringCountBytes += len(text)
+	return count
+}
+
+func (i *Interpreter) trimStringCaches(extra int) {
+	entries := len(i.stringRunes) + len(i.stringCounts)
+	bytes := i.stringRuneBytes + i.stringCountBytes
+
+	if entries >= maxStringCacheEntries || bytes+extra > maxCachedStringBytes {
+		i.stringRunes = make(map[string][]rune)
+		i.stringRuneBytes = 0
+		i.stringCounts = make(map[string]int)
+		i.stringCountBytes = 0
+	}
+}
+
+// Globals returns a read-only view of global names and annotations. The map is
+// reused and updated in place. Callers must not mutate or retain it across runs.
 func (i *Interpreter) Globals() map[string]string {
 	if i.globalsCache == nil || i.globalsCachedAt != i.globalsVersion {
 		i.globalsCache = i.global.all()
@@ -299,8 +373,8 @@ func (i *Interpreter) Globals() map[string]string {
 	return i.globalsCache
 }
 
-// Functions returns a read-only snapshot of function parameters. Callers must
-// not mutate the returned map or its slices.
+// Functions returns a read-only view of function parameters. The map is reused
+// and updated in place. Callers must not mutate or retain it across runs.
 func (i *Interpreter) Functions() map[string][]ast.Param {
 	if i.functionsCache == nil || i.functionsCached != i.functionsVer {
 		result := make(map[string][]ast.Param, len(i.functions))
@@ -316,8 +390,32 @@ func (i *Interpreter) Functions() map[string][]ast.Param {
 	return i.functionsCache
 }
 
+// StateUnits returns the current symbol-table budget usage. A unit counts one
+// global or function, the byte length of its name, and the byte length of each
+// parameter name. It is not a memory bound for values or function bodies.
+func (i *Interpreter) StateUnits() int {
+	return i.stateUnits
+}
+
+// StateVersion changes when the checker-visible global or function state
+// changes. It lets an embedder cache a successful static check.
+func (i *Interpreter) StateVersion() int {
+	return i.globalsVersion + i.functionsVer
+}
+
+// GlobalsVersion changes when a global name or annotation changes.
+func (i *Interpreter) GlobalsVersion() int {
+	return i.globalsVersion
+}
+
+// FunctionsVersion changes when a function name or parameter list changes.
+func (i *Interpreter) FunctionsVersion() int {
+	return i.functionsVer
+}
+
 func (i *Interpreter) registerFunctions(program *ast.Program) {
-	changed := false
+	registeredFunctions := make([]*ast.FuncDecl, 0)
+	changedFunctions := make([]*ast.FuncDecl, 0)
 
 	for _, statement := range program.Statements {
 		function, ok := statement.(*ast.FuncDecl)
@@ -325,7 +423,14 @@ func (i *Interpreter) registerFunctions(program *ast.Program) {
 			continue
 		}
 
-		changed = true
+		existing, exists := i.functions[function.Name]
+
+		if exists && existing.Node == function {
+			existing.File = i.file
+			continue
+		}
+
+		units := functionUnits(function)
 		declaredGlobals := make(map[string]bool)
 
 		for _, item := range function.Body {
@@ -334,17 +439,76 @@ func (i *Interpreter) registerFunctions(program *ast.Program) {
 			}
 		}
 
+		if exists {
+			i.stateUnits -= existing.Units
+		}
+
 		i.functions[function.Name] = &FunctionInfo{
 			Name:            function.Name,
 			Params:          function.Params,
 			Body:            function.Body,
 			DeclaredGlobals: declaredGlobals,
+			Node:            function,
+			Units:           units,
+			File:            i.file,
+		}
+		i.stateUnits += units
+		registeredFunctions = append(registeredFunctions, function)
+
+		if !exists || !sameParams(existing.Params, function.Params) {
+			changedFunctions = append(changedFunctions, function)
 		}
 	}
 
-	if changed {
-		i.functionsVer++
+	if len(registeredFunctions) == 0 {
+		return
 	}
+
+	if len(changedFunctions) > 0 {
+		i.functionsVer++
+
+		if i.functionsCache != nil && i.functionsCached == i.functionsVer-1 {
+			for _, function := range registeredFunctions {
+				i.functionsCache[function.Name] = function.Params
+			}
+
+			i.functionsCached = i.functionsVer
+		}
+
+		return
+	}
+
+	// A body-only replacement keeps the state version, but the cached
+	// parameter positions still point at the old syntax tree.
+	if i.functionsCache != nil && i.functionsCached == i.functionsVer {
+		for _, function := range registeredFunctions {
+			i.functionsCache[function.Name] = function.Params
+		}
+	}
+}
+
+func functionUnits(function *ast.FuncDecl) int {
+	units := 1 + len(function.Name)
+
+	for _, param := range function.Params {
+		units += len(param.Name)
+	}
+
+	return units
+}
+
+func sameParams(left, right []ast.Param) bool {
+	if len(left) != len(right) {
+		return false
+	}
+
+	for index := range left {
+		if left[index].Name != right[index].Name || left[index].TypeName != right[index].TypeName {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (i *Interpreter) executeStatement(
@@ -385,10 +549,22 @@ func (i *Interpreter) executeStatement(
 				fmt.Sprintf("Berikan nilai bertipe %s.", node.TypeName))
 		}
 
+		previous, exists := scope.names[node.Name]
 		scope.declare(node.Name, current, node.TypeName)
 
 		if scope == i.global {
-			i.globalsVersion++
+			if !exists {
+				i.stateUnits += 1 + len(node.Name)
+			}
+
+			if !exists || previous.TypeName != node.TypeName {
+				i.globalsVersion++
+
+				if i.globalsCache != nil && i.globalsCachedAt == i.globalsVersion-1 {
+					i.globalsCache[node.Name] = node.TypeName
+					i.globalsCachedAt = i.globalsVersion
+				}
+			}
 		}
 
 		return value.Nothing, nil
@@ -676,6 +852,12 @@ func (i *Interpreter) eval(expression ast.Expr, scope *Scope) (value.Value, erro
 		return node.Value, nil
 
 	case *ast.StringLit:
+		if len(node.Parts) == 1 &&
+			!node.Parts[0].IsVar &&
+			len(node.Parts[0].Text) <= value.MaxStringBytes {
+			return node.Parts[0].Text, nil
+		}
+
 		var builder strings.Builder
 
 		for _, part := range node.Parts {
@@ -810,39 +992,86 @@ func (i *Interpreter) eval(expression ast.Expr, scope *Scope) (value.Value, erro
 					node.Name, value.Describe(object)), "")
 		}
 
-		if node.Name != "tambah" {
+		switch node.Name {
+		case "tambah":
+			if len(node.Args) != 1 {
+				return nil, i.runtime(node.Pos,
+					fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+			}
+
+			argument, err := i.eval(node.Args[0], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err = i.ensureValue(argument, node.Pos, "tambah")
+
+			if err != nil {
+				return nil, err
+			}
+
+			if err := i.rejectCycle(list, argument, node.Pos); err != nil {
+				return nil, err
+			}
+
+			list.Elements = append(list.Elements, argument)
+			return value.Nothing, nil
+
+		case "ganti":
+			if len(node.Args) != 2 {
+				return nil, i.runtime(node.Pos,
+					fmt.Sprintf("Method ganti membutuhkan 2 argumen, bukan %d.", len(node.Args)), "")
+			}
+
+			indexValue, err := i.eval(node.Args[0], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			indexValue, err = i.ensureValue(indexValue, node.Pos, "ganti")
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err := i.eval(node.Args[1], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err = i.ensureValue(argument, node.Pos, "ganti")
+
+			if err != nil {
+				return nil, err
+			}
+
+			index, err := i.indexNumber(indexValue, expressionPosition(node.Args[0]))
+
+			if err != nil {
+				return nil, err
+			}
+
+			position, err := i.listIndex(index, len(list.Elements), expressionPosition(node.Args[0]))
+
+			if err != nil {
+				return nil, err
+			}
+
+			if err := i.rejectCycle(list, argument, node.Pos); err != nil {
+				return nil, err
+			}
+
+			list.Elements[position] = argument
+			return value.Nothing, nil
+
+		default:
 			return nil, i.runtime(node.Pos,
 				fmt.Sprintf("Method %q tidak dikenal.", node.Name),
-				"MVP hanya menyediakan method tambah.")
+				"Gunakan method tambah atau ganti untuk list.")
 		}
-
-		if len(node.Args) != 1 {
-			return nil, i.runtime(node.Pos,
-				fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
-		}
-
-		argument, err := i.eval(node.Args[0], scope)
-
-		if err != nil {
-			return nil, err
-		}
-
-		argument, err = i.ensureValue(argument, node.Pos, "tambah")
-
-		if err != nil {
-			return nil, err
-		}
-
-		if nested, ok := argument.(*value.List); ok {
-			if nested == list || value.ContainsList(nested, list) {
-				return nil, i.runtime(node.Pos,
-					"List tidak boleh berisi dirinya sendiri atau induknya.",
-					"Gunakan salin(nilai) untuk membuat salinan yang berdiri sendiri.")
-			}
-		}
-
-		list.Elements = append(list.Elements, argument)
-		return value.Nothing, nil
 
 	case *ast.Index:
 		object, err := i.eval(node.Object, scope)
@@ -869,38 +1098,21 @@ func (i *Interpreter) eval(expression ast.Expr, scope *Scope) (value.Value, erro
 			return nil, err
 		}
 
-		index, ok := indexValue.(float64)
+		index, err := i.indexNumber(indexValue, expressionPosition(node.Index))
 
-		if !ok || math.IsNaN(index) || math.IsInf(index, 0) || math.Trunc(index) != index {
-			return nil, i.runtime(expressionPosition(node.Index),
-				fmt.Sprintf("Indeks harus bilangan bulat yang terbatas, bukan %s.", value.Describe(indexValue)),
-				"Gunakan indeks bilangan bulat yang terbatas.")
-		}
-
-		if index < 0 {
-			return nil, i.runtime(expressionPosition(node.Index),
-				fmt.Sprintf("Indeks tidak boleh negatif: %s.", value.NumberString(index)),
-				"Indeks dimulai dari 0.")
+		if err != nil {
+			return nil, err
 		}
 
 		switch collection := object.(type) {
 		case *value.List:
-			length := len(collection.Elements)
+			position, err := i.listIndex(index, len(collection.Elements), node.Pos)
 
-			if length == 0 {
-				return nil, i.runtime(node.Pos,
-					"Daftar kosong tidak memiliki elemen.",
-					"Periksa panjang daftar sebelum mengakses indeks.")
+			if err != nil {
+				return nil, err
 			}
 
-			if index >= float64(length) {
-				return nil, i.runtime(node.Pos,
-					fmt.Sprintf("Daftar hanya memiliki %d elemen (indeks 0 sampai %d), sedangkan program meminta elemen ke-%s.",
-						length, length-1, value.NumberString(index)),
-					"Periksa kembali indeks yang digunakan.")
-			}
-
-			return collection.Elements[int(index)], nil
+			return collection.Elements[position], nil
 
 		case string:
 			if len(collection) <= maxCachedStringBytes {
@@ -1294,6 +1506,16 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 		return i.callFunction(function, args, node.Pos)
 	}
 
+	if host, exists := i.hostFunctions[node.Name]; exists {
+		if len(args) != host.Arity {
+			return nil, i.runtime(node.Pos,
+				fmt.Sprintf("Fungsi host %s membutuhkan %d argumen, bukan %d.",
+					node.Name, host.Arity, len(args)), "")
+		}
+
+		return i.callHostFunction(host, args, node.Pos, node.Name)
+	}
+
 	arity, isBuiltin := builtins.Arity[node.Name]
 
 	if !isBuiltin {
@@ -1316,7 +1538,7 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 			return nil, i.deadlineError(node.Pos)
 		}
 
-		if err := i.write(node.Pos, displayed+"\n"); err != nil {
+		if err := i.writeLine(node.Pos, displayed); err != nil {
 			return nil, err
 		}
 
@@ -1340,9 +1562,9 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 			return nil, err
 		}
 
-		if ok && len(line) > maxInputBytes {
+		if ok && len(line) > MaxInputBytes {
 			return nil, i.runtime(node.Pos,
-				fmt.Sprintf("Input terlalu panjang (batas %d byte).", maxInputBytes),
+				fmt.Sprintf("Input terlalu panjang (batas %d byte).", MaxInputBytes),
 				"Pecah input menjadi bagian yang lebih kecil.")
 		}
 
@@ -1383,9 +1605,9 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 				return nil, err
 			}
 
-			if ok && len(line) > maxInputBytes {
+			if ok && len(line) > MaxInputBytes {
 				return nil, i.runtime(node.Pos,
-					fmt.Sprintf("Input terlalu panjang (batas %d byte).", maxInputBytes),
+					fmt.Sprintf("Input terlalu panjang (batas %d byte).", MaxInputBytes),
 					"Pecah input menjadi bagian yang lebih kecil.")
 			}
 
@@ -1421,14 +1643,9 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 		case *value.List:
 			return float64(len(current.Elements)), nil
 		case string:
-			// Small strings use the rune cache. Large strings are counted
-			// without building a []rune, which previously allocated a copy on
-			// every call just to measure length.
-			if len(current) <= maxCachedStringBytes {
-				return float64(len(i.runesFor(current))), nil
-			}
-
-			return float64(utf8.RuneCountInString(current)), nil
+			// Count without building a []rune. A bounded count cache keeps
+			// repeated calls cheap for long-lived engines.
+			return float64(i.countRunes(current)), nil
 		default:
 			return nil, i.runtime(node.Pos,
 				fmt.Sprintf("Panjang hanya berlaku untuk list atau string, bukan %s.", value.Describe(args[0])), "")
@@ -1554,6 +1771,13 @@ func (i *Interpreter) callFunction(
 		scope.declare(param.Name, args[index], param.TypeName)
 	}
 
+	previousFile := i.file
+	i.file = function.File
+
+	defer func() {
+		i.file = previousFile
+	}()
+
 	i.depth++
 
 	defer func() {
@@ -1637,6 +1861,97 @@ func (i *Interpreter) finiteNumber(number float64, pos ast.Position) (value.Valu
 	}
 
 	return number, nil
+}
+
+func (i *Interpreter) indexNumber(indexValue value.Value, pos ast.Position) (float64, error) {
+	index, ok := indexValue.(float64)
+
+	if !ok || math.IsNaN(index) || math.IsInf(index, 0) || math.Trunc(index) != index {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Indeks harus bilangan bulat yang terbatas, bukan %s.", value.Describe(indexValue)),
+			"Gunakan indeks bilangan bulat yang terbatas.")
+	}
+
+	if index < 0 {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Indeks tidak boleh negatif: %s.", value.NumberString(index)),
+			"Indeks dimulai dari 0.")
+	}
+
+	return index, nil
+}
+
+func (i *Interpreter) listIndex(index float64, length int, pos ast.Position) (int, error) {
+	if length == 0 {
+		return 0, i.runtime(pos,
+			"Daftar kosong tidak memiliki elemen.",
+			"Periksa panjang daftar sebelum memakai indeks.")
+	}
+
+	if index >= float64(length) {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Daftar hanya memiliki %d elemen (indeks 0 sampai %d), sedangkan indeks yang diminta adalah %s.",
+				length, length-1, value.NumberString(index)),
+			"Periksa kembali indeks yang digunakan.")
+	}
+
+	return int(index), nil
+}
+
+func (i *Interpreter) rejectCycle(list *value.List, argument value.Value, pos ast.Position) error {
+	nested, ok := argument.(*value.List)
+
+	if !ok {
+		return nil
+	}
+
+	if nested == list || value.ContainsList(nested, list) {
+		return i.runtime(pos,
+			"List tidak boleh berisi dirinya sendiri atau induknya.",
+			"Gunakan salin(nilai) untuk membuat salinan yang berdiri sendiri.")
+	}
+
+	return nil
+}
+
+func (i *Interpreter) callHostFunction(
+	host HostFunction,
+	args []value.Value,
+	pos ast.Position,
+	name string,
+) (result value.Value, err error) {
+	if host.Call == nil {
+		return nil, i.runtime(pos,
+			fmt.Sprintf("Fungsi host %s tidak memiliki implementasi.", name),
+			"Periksa konfigurasi fungsi host.")
+	}
+
+	completed := false
+
+	defer func() {
+		if !completed {
+			_ = recover()
+			result = nil
+			err = i.runtime(pos,
+				fmt.Sprintf("Fungsi host %s gagal.", name),
+				"Periksa implementasi fungsi host.")
+		}
+	}()
+
+	result, callErr := host.Call(args)
+	completed = true
+
+	if callErr != nil {
+		return nil, i.runtime(pos,
+			fmt.Sprintf("Fungsi host %s gagal.", name),
+			"Periksa implementasi fungsi host.")
+	}
+
+	if result == nil {
+		return value.Nothing, nil
+	}
+
+	return result, nil
 }
 
 func (i *Interpreter) runtime(pos ast.Position, message, suggestion string) *basaerr.Error {

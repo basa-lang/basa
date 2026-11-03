@@ -2,7 +2,7 @@
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. This repository contains the reference implementation (the implementation that defines expected behavior): a tree-walking interpreter (it runs the syntax tree directly) written in Go. The project includes a command-line interface (CLI) and a REPL (read-eval-print loop). It also includes a conformance test suite (tests that compare the implementation with the specification).
 
-Status: early development, version 0.1.0. The language specification is frozen at version 1.0. The Go implementation is the reference for behavior. The project has no public release yet. The public Go API is planned and is not available in version 0.1.0.
+Status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. The Go implementation is the reference for behavior. The public Go API is available on the development branch in `pkg/basa`. It is experimental and not part of a published release yet.
 
 ## Why Basa
 
@@ -10,8 +10,9 @@ Basa is a bridge language. It helps a new programmer read code in their own lang
 
 - Indonesian control flow and built-ins: `simpan`, `jika`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `tampilkan`.
 - English type names: `number`, `string`, `boolean`, `list`.
-- Standard C-family symbols: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `{`, `}`, `[`, `]`.
-- Strict semantics: conditions must be boolean, and globals need an explicit `global` declaration. Strings are immutable. Lists use reference semantics (assignment shares one list), and `salin` makes an explicit copy.
+- Standard C-family arithmetic and comparison symbols: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `>`, `<=`, `>=`.
+- Standard grouping symbols: `{`, `}`, `[`, `]`.
+- Strict semantics: conditions must be boolean. Globals need an explicit `global` declaration. Strings are immutable. Lists use reference semantics (assignment shares one list), and `salin` makes an explicit copy.
 - Indonesian error messages include a source location, a caret that marks the full error range, and a concrete suggestion. They often add a corrected example under `Maksud Anda` or a rule reminder under `Petunjuk`.
 - One native binary with no runtime dependency, no package manager, and no external library.
 
@@ -58,6 +59,17 @@ printf '10\n4\n' | ./basa examples/02-calculator.basa
 
 On Windows PowerShell, run `basa.exe examples\02-calculator.basa` and enter the numbers interactively.
 
+## Playground
+
+The local playground runs Basa in the browser with WebAssembly:
+
+```sh
+python scripts/build_playground.py
+go run ./cmd/basa-playground
+```
+
+Open <http://127.0.0.1:8080>. The server sends static files only. It does not execute user code. See [playground/README.md](playground/README.md) for limits and details.
+
 ## Example
 
 ```basa
@@ -72,6 +84,7 @@ simpan nama: string = "Bray"
 simpan nilai = [80, 75, 90]
 
 nilai.tambah(100)
+nilai.ganti(1, 85)
 
 print("Halo, {nama}")
 simpan total = panjang(nilai)
@@ -88,7 +101,7 @@ Jumlah nilai: 4
 Faktorial 5: 120
 ```
 
-The language supports `simpan`, assignment, `jika`, `lain`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and string interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list method is `tambah`.
+The language has variables, assignment, conditionals, loops, functions, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
 
 ## Command line
 
@@ -103,9 +116,9 @@ basa --bantuan, -h   print usage
 
 Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error. A REPL limit error exits 1. [docs/design.md](docs/design.md) section 7.6 gives the full error and exit rules.
 
-## What version 1.0 does not include
+## What version 1.1 does not include
 
-- No assignment to a list index and no replacement method.
+- No assignment to a list index. Use `nilai.ganti(i, x)` to replace one element.
 - No `map`, classes, or user-defined methods.
 - No exceptions or try/catch.
 - No file input or output, network access, or module imports.
@@ -124,7 +137,7 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 | [docs/engineering.md](docs/engineering.md) | Setup, branches, release, and troubleshooting |
 | [docs/testing.md](docs/testing.md) | Test levels, CI matrix, and known gaps |
 | [docs/roadmap.md](docs/roadmap.md) | Direction and proposed language work |
-| [docs/embedding.md](docs/embedding.md) | Host integration and the planned Go API |
+| [docs/embedding.md](docs/embedding.md) | Host integration and the public Go API |
 | [docs/decisions/README.md](docs/decisions/README.md) | Decision records |
 | [AGENTS.md](AGENTS.md) | Operating handbook and knowledge base entry point for AI agents and maintainers |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting and security scope |
@@ -135,8 +148,9 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 Format, vet, and test:
 
 ```sh
-gofmt -w cmd internal tests
+gofmt -w cmd internal pkg tests playground/wasm
 go vet ./...
+GOOS=js GOARCH=wasm go vet ./playground/wasm
 go test ./...
 ```
 
@@ -154,7 +168,7 @@ go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. It is not a sandbox.
 
-The supported public Go API is not available in version 0.1.0. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
+The public Go API is available on the development branch. It exposes a step limit, a deadline, a state budget, and host functions. It is not a sandbox and not a memory bound. A host function is trusted code and can add host capabilities. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
 
 Do not expose the CLI to untrusted code. Run it in a separate process with OS memory and time limits, or in a WASM sandbox. See [SECURITY.md](SECURITY.md) for the reporting policy and the full boundary.
 
@@ -164,7 +178,7 @@ Read [AGENTS.md](AGENTS.md) and [docs/engineering.md](docs/engineering.md) befor
 
 ## Versioning
 
-The implementation uses semantic versioning. The first version is 0.1.0. The language specification has its own version, currently 1.0. [docs/design.md](docs/design.md) section 10 gives the compatibility rule. See [CHANGELOG.md](CHANGELOG.md).
+The implementation uses semantic versioning. The first version is 0.1.0. The language specification has its own version, currently 1.1. [docs/design.md](docs/design.md) section 10 gives the compatibility rule. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

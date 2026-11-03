@@ -8,7 +8,7 @@ This document explains how the project tests Basa. It covers the test levels, th
 - Every behavior change needs a test. Every bug fix needs a regression test.
 - A test must compare exact output, the error kind, and a stable part of the message.
 - Do not disable, weaken, or skip a failing test to make a suite green.
-- A pass is valid only when you ran the command and saw the output.
+- A pass is valid only after you ran the command and saw the output.
 - A fuzz pass is evidence against a panic. It is not proof of correctness.
 - A coverage number is a signal, not a completion gate.
 
@@ -24,20 +24,35 @@ This document explains how the project tests Basa. It covers the test levels, th
 | CLI and REPL | Prove arguments, exit codes, streams, and session state | `go test ./cmd/basa` | Yes |
 | File and encoding | Prove UTF-8, BOM, line endings, and file type rejection | `cmd/basa` tests | Yes |
 | Resource and security | Prove that limits hold and error output hides string and list values | Conformance and CLI tests | Yes |
-| Fuzz | Search for panics and hangs | Four fuzz targets | Yes, short runs |
+| Fuzz | Search for panics and hangs | Five fuzz targets | Yes, short runs |
 | Static analysis | Find suspicious code and known vulnerabilities | `gofmt`, `go vet`, `govulncheck` | Yes |
 | Cross-platform build | Prove that every documented target compiles | Five `go build` commands | Yes on Linux |
-| Race | Find data races | `go test -race ./...` | No, the default build does not enable cgo (the Go mechanism for calling C code) |
-| Performance | Measure time and memory on known cases | Manual runs | No |
-| Public API | Prove the planned Go API | Not available yet | No |
-| Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Local gate |
+| Race | Find data races | `go test -race ./...` | Yes, Linux CI with cgo |
+| Performance | Measure time and memory on known cases | `go test -bench=. ./pkg/basa` | No |
+| Public API | Prove the public Go API | `go test ./pkg/basa` and `FuzzPublicAPI` | Yes |
+| Playground | Prove the WASM build and static server | `go test ./cmd/basa-playground`, WASM build, manual browser run | Build and server tests yes |
+| Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Yes |
 | Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
+
+### 2.1 Where test files live
+
+A Go test file ends in `_test.go`. The `go build` command ignores these files. Only `go test` runs them. They are not part of the binary, the release archives, or the public package API.
+
+In Go, a name that starts with a capital letter is exported. A name that starts with a lowercase letter is unexported. Code in another package can use only exported names.
+
+The package clause sets which names a test file can use. A file with `package basa` can use unexported names. A file with `package basa_test` uses only exported names. The file name does not set this. The `pkg/basa` directory has both kinds of file.
+
+If a test needs unexported names, put it in the package directory. Most unit, regression, and white-box tests do this. A white-box test reads internal state. For example, `internal/interpreter/interpreter_test.go` tests the unexported rune cache.
+
+If a test checks behavior across packages through exported names, put it in `tests/`. The conformance suite and the fuzz targets are there. The `tests/` package can import the `internal/` packages because both are in the same module. It still cannot use unexported names.
+
+Moving a white-box test to `tests/` requires exporting its names in the source code. This layout is the Go convention, and it keeps internal names private.
 
 ## 3. Level details
 
 ### 3.1 Smoke
 
-The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects a test version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
+The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects the release version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
 
 ### 3.2 Syntax and grammar
 
@@ -52,6 +67,7 @@ Unit tests live next to the package they test. They cover:
 - Value display, equality, copying, type names, and number parsing.
 - Error formatting, caret placement, sanitization, and truncation.
 - Interpreter behavior that is easier to test in the package than through the CLI.
+- Checker redeclaration, function replacement, parameter type checks, name conflicts, and borrowed initial-state maps.
 - File opening on Unix, including FIFO rejection without a block.
 
 ### 3.4 Conformance
@@ -61,7 +77,7 @@ Unit tests live next to the package they test. They cover:
 - Successful programs and exact output.
 - Syntax errors, semantic errors, and runtime errors.
 - Input and EOF.
-- Null, lists, ranges, loops, functions, recursion, and annotations.
+- Null, lists, list replacement with `ganti`, ranges, loops, functions, recursion, and annotations.
 - Reserved names and built-in arity.
 - Resource limits and crash regressions.
 - The README example.
@@ -116,7 +132,7 @@ See [design.md](design.md) section 8 for the limit rules.
 
 ### 3.8 Fuzz
 
-The project has four fuzz targets:
+The project has five fuzz targets:
 
 | Target | Input | Focus |
 |---|---|---|
@@ -124,6 +140,7 @@ The project has four fuzz targets:
 | `FuzzInterpreter` | Source text and bounded input lines | Interpreter panics, write failures, and step limits |
 | `FuzzInterpreterRanges` | Small literal range bounds | Range construction and iteration |
 | `FuzzFormat` | Error text and source text | Diagnostic formatting and caret placement |
+| `FuzzPublicAPI` | Source text and bounded input | Public API panics, error type, and limits |
 
 Commands:
 
@@ -132,20 +149,21 @@ go test ./tests -run=^$ -fuzz='^FuzzLexerParserChecker$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzInterpreter$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzInterpreterRanges$' -fuzztime=10s
 go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=10s
+go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s
 ```
 
-The interpreter target uses bounded stdin, a writer that can fail, and a step limit. The range target accepts only small literal endpoints so a generated input cannot spend minutes building a large list.
+The interpreter target uses bounded stdin, a writer that can fail, and a step limit. The range target accepts only small literal endpoints so a generated input cannot spend minutes building a large list. The public API target uses a bounded source, a bounded input, a step limit, and a deadline. It also runs two stateful `Engine.RunSource` passes to cover state accumulation. It checks that every returned error is `*basa.Error`.
 
 ### 3.9 Static analysis
 
 | Tool | Status | Command |
 |---|---|---|
-| `gofmt` | Required | `gofmt -l cmd internal tests` |
-| `go vet` | Required | `go vet ./...` |
+| `gofmt` | Required | `gofmt -l cmd internal pkg tests playground/wasm` |
+| `go vet` | Required | `go vet ./...` and `GOOS=js GOARCH=wasm go vet ./playground/wasm` |
 | `govulncheck` | Required in CI | `govulncheck ./...` |
 | `staticcheck` | Planned | `staticcheck ./...` |
 | `gosec` | Planned | `gosec ./...` |
-| `markdownlint` | Required locally for docs | `npx markdownlint-cli2@0.18.1` |
+| `markdownlint` | Required in CI for docs | `npx markdownlint-cli2@0.18.1` |
 
 CI pins `govulncheck` version 1.9.0. The release verification runs it on the stable and pinned toolchains.
 
@@ -159,13 +177,13 @@ CI builds the five documented targets with `CGO_ENABLED=0`:
 - `darwin/arm64`
 - `windows/amd64`
 
-The build uses `-trimpath` and strips symbols for release archives.
+The build uses `-trimpath` and strips symbols for release archives. CI also builds `playground/wasm` for `js/wasm`.
 
 ### 3.11 Race
 
-The race detector needs cgo and a C compiler. The default build does not enable cgo, so race testing is not part of the default pipeline. The interpreter starts no goroutines and keeps no shared mutable state across instances, so the risk is low. Do not claim that a race test ran unless you ran the command and saw its output.
+The race detector needs cgo and a C compiler. CI runs it on Linux with the stable toolchain. The local development host has no C compiler, so it cannot run this gate locally. The interpreter starts no goroutines and keeps no shared mutable state across instances, so the risk is low. Do not claim that a race test ran unless you ran the command and saw its output.
 
-If a C compiler is available, run:
+Run it on a host with a C compiler:
 
 ```sh
 CGO_ENABLED=1 go test -race ./...
@@ -182,11 +200,51 @@ There is no automated performance gate yet. Manual measurements cover:
 - A REPL session near the work limit.
 - A recursive function near the call depth limit.
 
+The main public API benchmarks in `pkg/basa` are below. The package also benchmarks one-shot runs, function state, and buffered output. The last recorded run on 2026-11-02 used Go 1.27.3 on Windows amd64 with an AMD Ryzen 7 5800H:
+
+```sh
+go test -run=^$ -bench=. -benchmem -cpu=1 -count=3 ./pkg/basa
+```
+
+| Benchmark | Observed median | Allocations |
+|---|---|---|
+| `BenchmarkCompile` | 9.3 µs | 82 |
+| `BenchmarkRunProgram` | 3.7 µs | 29 |
+| `BenchmarkRunProgramSimple` | 241 ns | 3 |
+| `BenchmarkLargeEngineState` | 2.3 µs | 19 |
+| `BenchmarkLargeStateCachedRun` | 210 ns | 3 |
+| `BenchmarkOutputLargeString` | 125 µs | 3 |
+| `BenchmarkPanjangRepeated` | 24 µs | 205 |
+| `BenchmarkValueListEqual` | 5.4 µs | 0 |
+| `BenchmarkValueListDisplay` | 75 µs | 1 |
+
+`BenchmarkLargeEngineState` starts with 1,000 global variables. `BenchmarkValueListEqual` compares two 1,000-element lists. `BenchmarkValueListDisplay` displays a 1,000-element list. `BenchmarkPanjangRepeated` measures 100 `panjang` calls on one 100,000-byte string. `BenchmarkOutputLargeString` prints a 1 MiB string to a writer that copies each write. These numbers are a local reference, not a release gate.
+
 A performance claim in a document must name the command, the input, and the observed result. Do not use an adjective as a measurement.
 
 ### 3.13 Public API
 
-The public Go API is planned and is not available in version 0.1.0. When the API is available, it will need external tests from a separate package. The tests will cover the stateful `Engine`, the stateless helpers, `Compile` and `Run`, `Result`, the opaque `Value`, limits, deadline, and error mapping.
+The public Go API is available on the development branch in `pkg/basa`. Most tests live in an external package, `basa_test`. Internal tests cover unexported cache, IO, and state helpers. The tests cover:
+
+- `Compile`, `Run`, `Engine.Run`, and `Engine.RunSource`.
+- State across runs, global and function replacement, parameter type checks, and type changes.
+- `Result` and the opaque `Value`, including list views, indexing, construction, and equality.
+- Host functions, arity, name conflicts, errors, and panic recovery.
+- Public errors, error kinds, positions, diagnostics, and sanitization.
+- Source, input, step, deadline, and engine state limits.
+- Check-cache identity and invalidation, including clearing the compiled-program cache after a `RunSource` call. A parse or check failure clears it too.
+- Bounded input, CRLF, EOF, read failures, write failures, and typed-nil streams.
+- Concurrent use of one `Program` on separate engines.
+
+The package also has examples, benchmarks, and `FuzzPublicAPI`. Run:
+
+```sh
+go test ./pkg/basa
+go test -run=^$ -bench=. -benchmem ./pkg/basa
+go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s
+```
+
+The package does not test the race safety of an `Engine`, because an `Engine` is documented as not safe for concurrent use. A `Program` is safe to reuse across engines.
 
 ### 3.14 Documentation
 
@@ -210,7 +268,7 @@ npx markdownlint-cli2@0.18.1
 python3 scripts/check_docs_links.py
 ```
 
-The automated part runs locally now. CI enforcement is planned.
+The automated part runs locally and in the CI docs job.
 
 ### 3.15 Release verification
 
@@ -229,9 +287,11 @@ The current CI matrix:
 
 | Job | Operating systems | Go versions | Gates |
 |---|---|---|---|
-| Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. |
+| Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. Browser wasm build and vet run on all Linux matrix entries. |
 | Vulnerability scan | Linux | stable | `govulncheck` v1.9.0 |
-| Short fuzz | Linux, Windows | stable | Four targets, 10 seconds each |
+| Documentation and links | Linux | stable | `markdownlint` and the relative link check |
+| Race detector | Linux | stable | `go test -race -count=1 ./...` with cgo |
+| Short fuzz | Linux, Windows | stable | Five targets, 10 seconds each |
 
 Formatting, the tag validator, cross-builds, and the SIGPIPE check run only on Linux with the stable toolchain.
 
@@ -239,11 +299,13 @@ The release verification adds Go 1.27.3 and the release build gates. See [engine
 
 ## 5. Coverage
 
-The project does not enforce a coverage threshold. The last recorded run on 2026-11-01 reported 82.9 percent statement coverage with:
+The project does not enforce a coverage threshold. The last recorded run on 2026-11-03 reported 84.8 percent statement coverage for the module and 94.9 percent for `pkg/basa`. Run:
 
 ```sh
 go test ./... -coverpkg=./... -coverprofile=coverage.out
 go tool cover -func=coverage.out
+go test ./pkg/basa -coverpkg=./pkg/basa -coverprofile=pkg_coverage.out
+go tool cover -func=pkg_coverage.out
 ```
 
 Coverage must not replace a behavior test. A high number can hide an untested error path.
@@ -252,11 +314,9 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 
 | Gap | Reason | Action |
 |---|---|---|
-| Race detector | cgo and a C compiler are absent on the development host | Run it on a host with a C compiler or in CI with cgo enabled |
-| Public API tests | The API is planned | Add them with `pkg/basa` |
-| Automated performance gate | No benchmark suite yet | Add benchmarks when the hot paths are stable |
-| Markdown lint in CI | Planned for the testing milestone | Add a docs job with a pinned Node.js version |
-| Link check in CI | Planned for the testing milestone | Add a relative link check to the docs job |
+| Race detector locally | cgo and a C compiler are absent on the development host | CI runs the gate on Linux |
+| Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate after the hot paths stabilize |
+| Browser UI automation | The playground is checked with a manual browser run | Add a headless browser test after CI has a stable runner |
 
 ## 7. Adding a test
 

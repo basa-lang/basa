@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 type limitedWriter struct {
@@ -24,6 +26,16 @@ func (w *limitedWriter) Write(data []byte) (int, error) {
 
 	w.writes++
 	return w.buffer.Write(data)
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(data []byte) (int, error) {
+	if len(data) == 0 {
+		return 0, nil
+	}
+
+	return len(data) - 1, nil
 }
 
 func runCLI(t *testing.T, args []string, input string) (int, string, string) {
@@ -258,6 +270,14 @@ func TestReplRedefinition(t *testing.T) {
 	}
 }
 
+func TestReplFunctionDeclarationHasNoValue(t *testing.T) {
+	code, stdout, stderr := runCLI(t, nil, "fungsi f() { }\nkeluar\n")
+
+	if code != 0 || strings.Contains(stdout, "nothing") || stderr != "" {
+		t.Fatalf("unexpected REPL function result: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
 func TestReplIncompleteEOF(t *testing.T) {
 	code, _, stderr := runCLI(t, nil, "jika benar {\n")
 
@@ -317,6 +337,73 @@ func TestReplLineLimit(t *testing.T) {
 
 	if code != 1 || !strings.Contains(stderr, "Baris terlalu panjang") {
 		t.Fatalf("unexpected line-limit result: code=%d stderr=%q", code, stderr)
+	}
+}
+
+type endlessLineReader struct{}
+
+func (endlessLineReader) Read(buffer []byte) (int, error) {
+	for index := range buffer {
+		buffer[index] = 'x'
+	}
+
+	return len(buffer), nil
+}
+
+func TestReplEndlessLineDoesNotHang(t *testing.T) {
+	var stderr bytes.Buffer
+
+	done := make(chan int, 1)
+
+	go func() {
+		done <- run(nil, endlessLineReader{}, io.Discard, &stderr)
+	}()
+
+	select {
+	case code := <-done:
+		if code != 1 || !strings.Contains(stderr.String(), "Baris terlalu panjang") {
+			t.Fatalf("unexpected endless-line result: code=%d stderr=%q", code, stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("REPL hung on an endless line")
+	}
+}
+
+type emptyBufferFullReader struct{}
+
+func (emptyBufferFullReader) Read([]byte) (int, error) {
+	return 0, bufio.ErrBufferFull
+}
+
+func TestReplEmptyBufferFullDoesNotHang(t *testing.T) {
+	var stderr bytes.Buffer
+
+	done := make(chan int, 1)
+
+	go func() {
+		done <- run(nil, emptyBufferFullReader{}, io.Discard, &stderr)
+	}()
+
+	select {
+	case code := <-done:
+		if code != 1 || !strings.Contains(stderr.String(), "tidak dapat dibaca") {
+			t.Fatalf("unexpected empty ErrBufferFull result: code=%d stderr=%q", code, stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("REPL hung on an empty bufio.ErrBufferFull")
+	}
+}
+
+func TestReplOverlongLineBeyondDrainEndsSession(t *testing.T) {
+	input := strings.Repeat("x", maxLineBytes*3) + "\nprint(1)\nkeluar\n"
+	code, stdout, stderr := runCLI(t, nil, input)
+
+	if code != 1 || !strings.Contains(stderr, "Baris terlalu panjang") {
+		t.Fatalf("unexpected overlong result: code=%d stderr=%q", code, stderr)
+	}
+
+	if strings.Contains(stdout, "1\n") {
+		t.Fatalf("the session continued after an over-budget line: %q", stdout)
 	}
 }
 
@@ -497,6 +584,38 @@ func (r *failingReader) Read(buffer []byte) (int, error) {
 	return 0, r.err
 }
 
+type countingFailingReader struct {
+	reads int
+}
+
+func (r *countingFailingReader) Read([]byte) (int, error) {
+	r.reads++
+	return 0, errors.New("read failure")
+}
+
+func TestReadLineReadErrorFailFast(t *testing.T) {
+	reader := &countingFailingReader{}
+	stream := newStdio(reader, io.Discard)
+
+	if _, ok := stream.ReadLine(); ok {
+		t.Fatal("expected no line on a read error")
+	}
+
+	if stream.ReadError() == nil {
+		t.Fatal("expected a retained read error")
+	}
+
+	reads := reader.reads
+
+	if _, ok := stream.ReadLine(); ok {
+		t.Fatal("expected no line after a retained read error")
+	}
+
+	if reader.reads != reads {
+		t.Fatal("a retained read error must stop further host reads")
+	}
+}
+
 func TestReplBufferLimit(t *testing.T) {
 	input := strings.Repeat("("+strings.Repeat("x", maxReplBufferBytes/2)+string(rune(10)), 2)
 	code, _, stderr := runCLI(t, nil, input)
@@ -528,6 +647,22 @@ func TestOutputWriteErrorStopsFile(t *testing.T) {
 
 	if !strings.Contains(stderr.String(), "Keluaran tidak dapat ditulis") {
 		t.Fatalf("expected an output error, got %q", stderr.String())
+	}
+}
+
+func TestOutputShortWriteStopsFile(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "output.basa")
+
+	if err := os.WriteFile(path, []byte(`print("abc")`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr bytes.Buffer
+	code := run([]string{path}, strings.NewReader(""), shortWriter{}, &stderr)
+
+	if code != 1 || !strings.Contains(stderr.String(), "Keluaran tidak dapat ditulis") {
+		t.Fatalf("unexpected short-write result: code=%d stderr=%q", code, stderr.String())
 	}
 }
 
@@ -574,6 +709,17 @@ func TestVersionWriteError(t *testing.T) {
 
 	if code != 1 || !strings.Contains(stderr.String(), "Keluaran tidak dapat ditulis") {
 		t.Fatalf("unexpected version write-error result: code=%d stderr=%q", code, stderr.String())
+	}
+}
+
+func TestVersionAndHelpShortWrite(t *testing.T) {
+	for _, argument := range []string{"--versi", "--bantuan"} {
+		var stderr bytes.Buffer
+		code := run([]string{argument}, strings.NewReader(""), shortWriter{}, &stderr)
+
+		if code != 1 || !strings.Contains(stderr.String(), "Keluaran tidak dapat ditulis") {
+			t.Fatalf("%s short-write result: code=%d stderr=%q", argument, code, stderr.String())
+		}
 	}
 }
 

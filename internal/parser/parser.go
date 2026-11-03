@@ -384,10 +384,14 @@ func (p *Parser) parseExpression() ast.Expr {
 
 	if p.check(lexer.TokenOperator, "=") {
 		switch expression.(type) {
-		case *ast.Index, *ast.MethodCall:
+		case *ast.Index:
 			p.fail(p.current(),
-				"Assignment ke indeks atau method belum didukung (P10).",
-				"Bangun list baru atau gunakan method tambah.")
+				"Assignment ke indeks belum didukung (P10).",
+				"Gunakan nilai.ganti(indeks, nilai_baru).")
+		case *ast.MethodCall:
+			p.fail(p.current(),
+				"Hasil method tidak dapat menjadi target assignment.",
+				"Panggil method sebagai pernyataan.")
 		default:
 			p.fail(p.current(),
 				"Operator = dipakai untuk mengisi nilai, bukan membandingkan.",
@@ -1232,6 +1236,11 @@ func validCorrectionSegment(segment string) bool {
 	}
 
 	return true
+}
+
+// IsValidIdentifier reports whether name follows the Basa identifier rule.
+func IsValidIdentifier(name string) bool {
+	return isValidIdentifier(name)
 }
 
 func isValidIdentifier(name string) bool {

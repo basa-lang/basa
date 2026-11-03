@@ -64,6 +64,51 @@ type listPair struct {
 }
 
 func Equal(a, b Value) bool {
+	switch a.(type) {
+	case float64, string, bool, NullType, NothingType:
+		return equalScalar(a, b)
+	}
+
+	leftList, leftOK := a.(*List)
+	rightList, rightOK := b.(*List)
+
+	if !leftOK || !rightOK {
+		return false
+	}
+
+	if leftList == nil || rightList == nil {
+		return leftList == rightList
+	}
+
+	if leftList == rightList {
+		return true
+	}
+
+	if len(leftList.Elements) != len(rightList.Elements) {
+		return false
+	}
+
+	flat := true
+
+	for index := range leftList.Elements {
+		switch leftList.Elements[index].(type) {
+		case float64, string, bool, NullType, NothingType:
+			if !equalScalar(leftList.Elements[index], rightList.Elements[index]) {
+				return false
+			}
+		default:
+			flat = false
+		}
+
+		if !flat {
+			break
+		}
+	}
+
+	if flat {
+		return true
+	}
+
 	type pair struct {
 		left  Value
 		right Value
@@ -96,10 +141,22 @@ func Equal(a, b Value) bool {
 			if _, ok := current.right.(NullType); !ok {
 				return false
 			}
+		case NothingType:
+			if _, ok := current.right.(NothingType); !ok {
+				return false
+			}
 		case *List:
 			right, ok := current.right.(*List)
 			if !ok {
 				return false
+			}
+
+			if left == nil || right == nil {
+				if left != right {
+					return false
+				}
+
+				continue
 			}
 
 			if left == right {
@@ -128,6 +185,28 @@ func Equal(a, b Value) bool {
 	}
 
 	return true
+}
+
+func equalScalar(a, b Value) bool {
+	switch left := a.(type) {
+	case float64:
+		right, ok := b.(float64)
+		return ok && left == right
+	case string:
+		right, ok := b.(string)
+		return ok && left == right
+	case bool:
+		right, ok := b.(bool)
+		return ok && left == right
+	case NullType:
+		_, ok := b.(NullType)
+		return ok
+	case NothingType:
+		_, ok := b.(NothingType)
+		return ok
+	default:
+		return false
+	}
 }
 
 func Quote(s string) string {
@@ -199,9 +278,63 @@ func DisplayWithStop(v Value, inList bool, stop func() bool) (string, bool) {
 		return text, false
 	}
 
-	var builder strings.Builder
+	switch value := v.(type) {
+	case float64:
+		return NumberString(value), false
+	case bool:
+		if value {
+			return "benar", false
+		}
+
+		return "salah", false
+	case NullType:
+		return "null", false
+	case NothingType:
+		return "nothing", false
+	}
+
+	const displayProbeLimit = 4096
+
 	state := &displayState{remaining: MaxDisplayRunes, stop: stop}
-	displayTo(&builder, v, inList, 0, make(map[*List]bool), state)
+	var builder strings.Builder
+	var visited map[*List]bool
+
+	if list, ok := v.(*List); ok && list != nil {
+		probe := len(list.Elements)
+		if probe > displayProbeLimit {
+			probe = displayProbeLimit
+		}
+
+		nested := false
+
+		for index := 0; index < probe; index++ {
+			if index%1024 == 1023 && state.halt() {
+				break
+			}
+
+			if _, ok := list.Elements[index].(*List); ok {
+				nested = true
+				break
+			}
+		}
+
+		// A long flat list may still contain a nested list after the probe.
+		// Allocate the cycle map conservatively so the scan stays bounded.
+		if nested || len(list.Elements) > probe {
+			visited = make(map[*List]bool)
+		}
+
+		if len(list.Elements) > 0 {
+			size := len(list.Elements)*4 + 2
+			if size > 4096 {
+				size = 4096
+			}
+
+			builder.Grow(size)
+		}
+	}
+
+	displayTo(&builder, v, inList, 0, visited, state)
 
 	if state.truncated && !state.stopped && !strings.HasSuffix(builder.String(), "...") {
 		builder.WriteString("...")
@@ -277,13 +410,20 @@ func displayTo(
 	case NullType:
 		writeDisplayText(builder, "null", state)
 	case *List:
-		if depth >= MaxValueDepth || visited[x] {
+		if x == nil {
 			writeDisplayText(builder, "[...]", state)
 			return
 		}
 
-		visited[x] = true
-		defer delete(visited, x)
+		if depth >= MaxValueDepth || (visited != nil && visited[x]) {
+			writeDisplayText(builder, "[...]", state)
+			return
+		}
+
+		if visited != nil {
+			visited[x] = true
+			defer delete(visited, x)
+		}
 
 		writeDisplayText(builder, "[", state)
 

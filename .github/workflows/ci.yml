@@ -35,7 +35,7 @@ jobs:
 
       - name: Check formatting
         if: runner.os == 'Linux' && matrix.go == 'stable'
-        run: test -z "$(gofmt -l cmd internal tests)"
+        run: test -z "$(gofmt -l cmd internal pkg tests playground/wasm)"
 
       - name: Test release tag validator
         if: runner.os == 'Linux' && matrix.go == 'stable'
@@ -52,6 +52,14 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+      - name: Build browser playground
+        if: runner.os == 'Linux'
+        run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/basa.wasm" ./playground/wasm
+
+      - name: Vet browser playground
+        if: runner.os == 'Linux'
+        run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go vet ./playground/wasm
 
       - name: Cross-build documented targets
         if: runner.os == 'Linux' && matrix.go == 'stable'
@@ -101,6 +109,48 @@ jobs:
       - name: Scan the module
         run: '"$(go env GOPATH)/bin/govulncheck" ./...'
 
+  docs:
+    name: Documentation and links
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Markdown
+        run: npx --yes markdownlint-cli2@0.18.1
+
+      - name: Check relative links
+        run: python3 scripts/check_docs_links.py
+
+  race:
+    name: Race detector
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Test with the race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 ./...
+
   fuzz:
     name: Short fuzz (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -134,3 +184,6 @@ jobs:
 
       - name: Fuzz diagnostics
         run: go test ./tests -run=^$ -fuzz='^FuzzFormat$' -fuzztime=10s
+
+      - name: Fuzz public API
+        run: go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s

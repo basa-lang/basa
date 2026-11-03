@@ -14,7 +14,7 @@ The repository has three long-lived branches:
 | Branch | Role |
 |---|---|
 | `main` | Stable, production-ready code. The project creates stable release tags here. |
-| `staging` | Release candidate. Receives `dev` when a release is near and runs verification before `main`. The project creates release candidate tags here. |
+| `staging` | Release candidate. Receives `dev` near a release and runs verification before `main`. The project creates release candidate tags here. |
 | `dev` | Integration branch for daily work. |
 
 Temporary branches use these prefixes:

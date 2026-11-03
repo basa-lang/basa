@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
+- P10: Implemented in version 1.1 by [0008](0008-list-element-replacement.md)
 
 ## Context
 
@@ -20,7 +21,7 @@ A language that changes its semantics without a version rule cannot support stab
 
 ## Consequences
 
-Existing programs keep their meaning. Additive features can appear in a minor release. A limit change is a semantic change when a valid program can observe it. The project can ship implementation fixes without changing the language version.
+Existing programs keep their meaning. Additive features can appear in a minor release. If a valid program can observe a limit change, the change is semantic. The project can ship implementation fixes without changing the language version.
 
 The deferred decisions P6, P8, P9, and P10 stay open. They are not part of version 1.0.
 
