@@ -299,7 +299,7 @@ A step limit is not a time bound because one expensive operation can take second
 
 It starts after parsing and analysis. It cannot stop blocking host I/O. It is not a real-time guarantee.
 
-The CLI sets neither. A future playground must use step and deadline limits and process or WASM isolation.
+The CLI sets neither. The browser playground uses step, execution deadline, and output limits inside browser WASM.
 
 The REPL is line-oriented. A delimiter-balanced line is one submission. An open block continues to the next line. Because a newline is not a statement separator, a multi-line expression whose later line starts with an operator must run from a file. The `{` of a function header must be on the header line.
 

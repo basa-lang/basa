@@ -77,8 +77,9 @@ Every change follows this order:
 Commands:
 
 ```sh
-gofmt -w cmd internal pkg tests
+gofmt -w cmd internal pkg tests playground/wasm
 go vet ./...
+GOOS=js GOARCH=wasm go vet ./playground/wasm
 go test ./...
 go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 ./dist/basa examples/01-hello.basa
@@ -175,6 +176,13 @@ CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o d
 ```
 
 On PowerShell, create the directory with `New-Item -ItemType Directory -Force dist`. Before `go build`, set an environment variable with `$env:CGO_ENABLED="0"`, `$env:GOOS="windows"`, or `$env:GOARCH="amd64"`.
+
+Build the browser playground assets and start the local static server:
+
+```sh
+python scripts/build_playground.py
+go run ./cmd/basa-playground
+```
 
 A release build injects the version:
 

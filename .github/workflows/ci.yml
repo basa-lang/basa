@@ -35,7 +35,7 @@ jobs:
 
       - name: Check formatting
         if: runner.os == 'Linux' && matrix.go == 'stable'
-        run: test -z "$(gofmt -l cmd internal pkg tests)"
+        run: test -z "$(gofmt -l cmd internal pkg tests playground/wasm)"
 
       - name: Test release tag validator
         if: runner.os == 'Linux' && matrix.go == 'stable'
@@ -52,6 +52,14 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+      - name: Build browser playground
+        if: runner.os == 'Linux'
+        run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/basa.wasm" ./playground/wasm
+
+      - name: Vet browser playground
+        if: runner.os == 'Linux'
+        run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go vet ./playground/wasm
 
       - name: Cross-build documented targets
         if: runner.os == 'Linux' && matrix.go == 'stable'

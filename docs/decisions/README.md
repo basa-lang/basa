@@ -56,3 +56,4 @@ An accepted record is immutable, except for its status, a supersession note, and
 | [0007](0007-public-api-contract.md) | Public Go API contract | Accepted | 2026-11-02 |
 | [0008](0008-list-element-replacement.md) | List element replacement | Accepted | 2026-11-03 |
 | [0009](0009-host-functions.md) | Host functions and value construction | Accepted | 2026-11-03 |
+| [0010](0010-browser-playground.md) | Browser playground boundary | Accepted | 2026-11-03 |

@@ -24,11 +24,12 @@ Basa is a local command-line interpreter and an in-process Go API. The attack su
 - The REPL, including multiline buffering and input handling.
 - CLI file handling, including path resolution and file type checks.
 - The public Go API, including the IO adapter, engine state, host functions, and public errors.
+- The browser WASM playground and its static file server.
 - Error formatting and diagnostic output.
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. The in-process API reads the host reader and writes the host writer. The interpreter is not a sandbox.
 
-A future web playground must not execute untrusted programs in the server process. Run them in a separate process with OS memory and time limits, or in the browser with WASM. User programs can consume CPU and memory by design. If you embed the CLI or the in-process API in a service, apply external limits.
+A web playground must not execute untrusted programs in the server process. Run them in a separate process with OS memory and time limits, or in the browser with WASM. User programs can consume CPU and memory by design. If you embed the CLI or the in-process API in a service, apply external limits.
 
 Do not give an untrusted program an endless input stream. `tanyaAngka` has no built-in retry cap, so it can loop until EOF or a host step limit. The CLI sets no step limit.
 
@@ -47,6 +48,8 @@ Public error fields are sanitized, but treat all diagnostics as untrusted text. 
 The public Go API in `pkg/basa` exposes `Config.StepLimit`, `Config.Deadline`, `Config.StateLimit`, and `Config.HostFunctions`. A host function is trusted host code. It runs on the engine goroutine and is not covered by the language limits. A host callback must not call back into the same engine. A host callback error or panic becomes a runtime error with a generic message. The CLI sets none of them. The API is not a sandbox. An `Engine` owns its globals, functions, and streams, including buffered input, for its lifetime. Do not share one engine across mutually untrusted programs, tenants, or requests, and do not copy an `Engine` value. The engine wraps `Config.Stdin` in a buffered reader. Pass a fresh reader to each engine or `Run` call. `StateLimit` cannot bound the one-shot `Run` helper, which creates and discards its engine.
 
 The deadline is cooperative and does not cover parsing, checking, blocking host I/O, or every large value operation. `MaxEngineStateUnits` and `StateLimit` are symbol-table budgets, not memory bounds. `StepLimit` is not a memory bound. A program can allocate large values within the per-item limits. Neither control replaces process or WASM isolation.
+
+The browser playground runs the interpreter in browser WASM. Its local server sends static files only and does not execute user code. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. The deadline does not cover parsing, checking, or every large value operation. A browser tab can still use memory for large values. Do not load the playground from an origin that holds sensitive data.
 
 A fatal Go runtime failure, including out-of-memory termination, is outside interpreter control. The failure exits with code 2 and writes a `fatal error` line to stderr.
 
