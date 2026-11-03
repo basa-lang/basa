@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-02
 - Supersedes: [0006](0006-public-go-api.md)
+- Extended by: [0009](0009-host-functions.md)
 
 ## Context
 

@@ -19,13 +19,17 @@ import (
 //
 // An Engine is not safe for concurrent use. A failed run can leave partial
 // state. Create a new Engine when a session must start clean. Do not copy an
-// Engine value: a copy shares the same interpreter, state, and streams.
+// Engine value: a copy shares the same interpreter, state, and streams. A host
+// function must not call back into the same Engine; use a new Engine for a
+// nested program.
 type Engine struct {
 	interpreter        *interpreter.Interpreter
 	stateLimit         int
+	hostArities        map[string]int
 	cachedProgramID    uint64
 	cachedStateVersion int
 	hasCachedCheck     bool
+	running            bool
 }
 
 // NewEngine creates an engine from config. A negative StepLimit or StateLimit
@@ -44,10 +48,17 @@ func NewEngine(config Config) (*Engine, error) {
 	penafsir := interpreter.New(ioStream, "")
 	penafsir.SetStepLimit(config.StepLimit)
 	penafsir.SetDeadline(config.Deadline)
+	penafsir.SetHostFunctions(buildHostFunctions(config.HostFunctions))
+
+	hostArities := make(map[string]int, len(config.HostFunctions))
+	for name, function := range config.HostFunctions {
+		hostArities[name] = function.Arity
+	}
 
 	return &Engine{
 		interpreter: penafsir,
 		stateLimit:  stateLimit,
+		hostArities: hostArities,
 	}, nil
 }
 
@@ -59,6 +70,11 @@ func (e *Engine) Run(program *Program) (Result, error) {
 	if err := e.ready(); err != nil {
 		return Result{}, err
 	}
+
+	if err := e.beginRun(); err != nil {
+		return Result{}, err
+	}
+	defer e.endRun()
 
 	if program == nil || program.ast == nil {
 		return Result{}, newUsageError(
@@ -76,6 +92,11 @@ func (e *Engine) RunSource(source, filename string) (Result, error) {
 	if err := e.ready(); err != nil {
 		return Result{}, err
 	}
+
+	if err := e.beginRun(); err != nil {
+		return Result{}, err
+	}
+	defer e.endRun()
 
 	// A source run never reuses a compiled-program check. Invalidate the
 	// single-entry cache even if parsing or checking fails, so the documented
@@ -122,6 +143,7 @@ func (e *Engine) runAST(program *ast.Program, filename string, programID uint64,
 		options := checker.Options{
 			InitialGlobals:       e.interpreter.Globals(),
 			InitialFunctions:     e.interpreter.Functions(),
+			HostFunctions:        e.hostArities,
 			AllowGlobalRedeclare: true,
 			AllowFunctionReplace: true,
 		}
@@ -159,6 +181,21 @@ func (e *Engine) runAST(program *ast.Program, filename string, programID uint64,
 	}
 
 	return Result{Value: wrapValue(result)}, nil
+}
+
+func (e *Engine) beginRun() error {
+	if e.running {
+		return newUsageError(
+			"Engine sedang menjalankan program.",
+			"Jangan panggil Engine dari fungsi host. Buat Engine baru untuk program lain.")
+	}
+
+	e.running = true
+	return nil
+}
+
+func (e *Engine) endRun() {
+	e.running = false
 }
 
 func (e *Engine) ready() error {

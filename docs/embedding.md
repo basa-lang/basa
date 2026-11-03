@@ -20,7 +20,7 @@ The package is `github.com/basa-lang/basa/pkg/basa`.
 
 | Type or function | Role |
 |---|---|
-| `Config` | Holds input, output, step limit, deadline, and engine state limit |
+| `Config` | Holds input, output, step limit, deadline, engine state limit, and host functions |
 | `Engine` | Stateful runner. Globals and functions persist across runs. |
 | `NewEngine` | Creates an engine from a `Config` |
 | `Compile` | Parses and checks a self-contained program and returns a reusable `Program` |
@@ -95,6 +95,7 @@ The example prints `120`.
 - `StepLimit int`: bounds statements, loop iterations, and `tanyaAngka` retries per run. Zero means unlimited. A negative value is invalid.
 - `Deadline time.Time`: an absolute deadline for every run on the engine. Zero means no deadline. The interpreter checks it during execution, not during parsing, checking, or blocking host I/O.
 - `StateLimit int`: the symbol-table budget for the engine. Zero uses `MaxEngineStateUnits`. A negative value is invalid.
+- `HostFunctions map[string]HostFunction`: native callbacks for the engine. Each callback has an exact arity. A program cannot use the same name for a function or variable.
 
 The API returns errors. It does not write errors to a stream.
 
@@ -108,13 +109,42 @@ One `Engine` is one trust boundary. It owns its globals, functions, and streams,
 
 An `Engine` is not safe for concurrent use. A failed run can leave partial state. For a clean session, create a new engine. Do not copy an `Engine` value. A copy shares the same interpreter, globals, functions, and streams.
 
+### Host functions
+
+A host function is native code that the host exposes to Basa:
+
+```go
+dobel := basa.HostFunction{
+	Arity: 1,
+	Call: func(args []basa.Value) (basa.Value, error) {
+		number, ok := args[0].AsNumber()
+		if !ok {
+			return basa.Value{}, errors.New("expected a number")
+		}
+
+		return basa.NewNumber(number * 2)
+	},
+}
+
+engine, err := basa.NewEngine(basa.Config{
+	HostFunctions: map[string]basa.HostFunction{"dobel": dobel},
+})
+```
+
+The program uses `dobel(4)`. `Compile` cannot know a host name, so use `Engine.RunSource` or `Run`. A host function error or panic becomes a runtime error with a generic message. The host callback is trusted code. It runs on the engine goroutine and is not covered by the step, deadline, or memory limits. A callback must not call back into the same `Engine`. Create a new engine for a nested program.
+
+`NewNumber` rejects NaN and infinity. `NewString` rejects invalid UTF-8 and strings over 10 MiB. `NewList` rejects an absent element.
+
 ### Values
 
 `Value` is opaque. It has these methods:
 
 - `IsNothing`, `IsNull`, `Type`, `Display`, and `String`.
 - `AsNumber`, `AsString`, `AsBool`, and `AsList`.
+- `Index` and `ListLength` for list inspection.
 - `Equal`.
+
+To build a result in a host function, use `NewNumber`, `NewString`, `NewBool`, `NewNull`, or `NewList`. `NewList` rejects an absent element. It copies the element slice.
 
 A `Value` is a view of engine state, not a deep copy. A later run can change a list that a previous `Value` points to. `AsList` returns a new slice of top-level elements, but nested lists are still views.
 
@@ -131,7 +161,7 @@ The error kinds are:
 - `KindRuntime`: an interpreter error, including step, deadline, input, output-write, call-depth, evaluation-depth, range, and string limits. A display budget truncates with `...` and is not an error.
 - `KindUsage`: an invalid API call or a host-level limit such as source size or engine state.
 
-For an error raised in a function body, `File` and `Line` refer to the source that defined the function. Keep the source of each file to format that diagnostic. An arity or parameter error at the call site reports the caller file.
+For an error raised in a function body, `File` and `Line` refer to the source that defined the function. Keep the source of each file to format that diagnostic. An arity or parameter error at the call site reports the caller file. A host function error becomes a runtime error with a generic message. The host logs its own details.
 
 ### Limits and performance
 
@@ -144,11 +174,13 @@ The API exposes these limits:
 
 `MaxEngineStateUnits` is a symbol-table budget, not a memory bound. Global values and retained function bodies are outside it. `StepLimit` is not a memory bound either. A program can allocate large lists and strings within the per-item limits. Use OS memory limits for untrusted code.
 
+A host function is trusted code. It can block, allocate, or panic. The engine recovers a panic with a generic runtime error. The engine does not limit host execution time or memory.
+
 The engine checks its state before each run. A run can take the engine over the budget. The next run fails with `KindUsage`. Create a new engine to reset state. `basa.Run` creates an engine and discards it, so `StateLimit` cannot bound a one-shot call. For an enforced budget across runs, use an `Engine`.
 
 If the program is reusable, compile once and run many times. `Engine.Run` uses a single-entry check cache and rechecks after the program or the checker-visible state changes. Wrap `Stdout` in a `bufio.Writer` for output-heavy programs, and flush it after each run. Check the error from `Flush`. The engine cannot observe a write error deferred by the host buffer.
 
-The API is not a sandbox. It has no network access and no file input or output. It reads the host reader and writes the host writer. The deadline is cooperative and does not stop blocking host I/O or every large value operation. For untrusted programs, use a separate process with OS limits or a WASM sandbox.
+The API is not a sandbox. The interpreter has no built-in network access or file input and output. It reads the host reader and writes the host writer. A host function can add host capabilities. The deadline is cooperative and does not stop blocking host I/O or every large value operation. For untrusted programs, use a separate process with OS limits or a WASM sandbox.
 
 ## 3. Subprocess integration
 

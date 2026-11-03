@@ -156,7 +156,7 @@ go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. It is not a sandbox.
 
-The public Go API is available on the development branch. It exposes a step limit, a deadline, and a state budget, but it is not a sandbox and not a memory bound. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
+The public Go API is available on the development branch. It exposes a step limit, a deadline, a state budget, and host functions. It is not a sandbox and not a memory bound. A host function is trusted code and can add host capabilities. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
 
 Do not expose the CLI to untrusted code. Run it in a separate process with OS memory and time limits, or in a WASM sandbox. See [SECURITY.md](SECURITY.md) for the reporting policy and the full boundary.
 

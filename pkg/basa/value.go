@@ -1,6 +1,11 @@
 package basa
 
-import "github.com/basa-lang/basa/internal/value"
+import (
+	"math"
+	"unicode/utf8"
+
+	"github.com/basa-lang/basa/internal/value"
+)
 
 // Value is an opaque Basa value. The zero value is the absence of a value.
 //
@@ -69,7 +74,7 @@ func (v Value) AsBool() (bool, bool) {
 // a list. The slice is a snapshot of the list structure, not a deep copy.
 func (v Value) AsList() ([]Value, bool) {
 	list, ok := v.inner.(*value.List)
-	if !ok {
+	if !ok || list == nil {
 		return nil, false
 	}
 
@@ -82,6 +87,28 @@ func (v Value) AsList() ([]Value, bool) {
 	return elements, true
 }
 
+// Index returns a top-level list element and true when the value is a list
+// and index is in range. The element is a view of the list, not a deep copy.
+func (v Value) Index(index int) (Value, bool) {
+	list, ok := v.inner.(*value.List)
+	if !ok || list == nil || index < 0 || index >= len(list.Elements) {
+		return Value{}, false
+	}
+
+	return wrapValue(list.Elements[index]), true
+}
+
+// ListLength returns the number of top-level elements and true when the value
+// is a list.
+func (v Value) ListLength() (int, bool) {
+	list, ok := v.inner.(*value.List)
+	if !ok || list == nil {
+		return 0, false
+	}
+
+	return len(list.Elements), true
+}
+
 // Equal reports whether two values are equal under Basa equality rules. Two
 // absent values are equal.
 func (v Value) Equal(other Value) bool {
@@ -90,6 +117,57 @@ func (v Value) Equal(other Value) bool {
 	}
 
 	return value.Equal(v.inner, other.inner)
+}
+
+// NewNumber creates a finite number value for a host function result.
+func NewNumber(number float64) (Value, error) {
+	if math.IsNaN(number) || math.IsInf(number, 0) {
+		return Value{}, newUsageError(
+			"Angka host harus terbatas.",
+			"Gunakan nilai yang terbatas, bukan NaN atau Infinity.")
+	}
+
+	return Value{inner: number}, nil
+}
+
+// NewString creates a valid UTF-8 string within the language string limit for
+// a host function result.
+func NewString(text string) (Value, error) {
+	if !utf8.ValidString(text) || len(text) > value.MaxStringBytes {
+		return Value{}, newUsageError(
+			"String host tidak sah.",
+			"Gunakan UTF-8 yang valid dengan panjang paling banyak 10 MiB.")
+	}
+
+	return Value{inner: text}, nil
+}
+
+// NewBool creates a boolean value for a host function result.
+func NewBool(boolean bool) Value {
+	return Value{inner: boolean}
+}
+
+// NewNull creates the Basa null value for a host function result.
+func NewNull() Value {
+	return Value{inner: value.Null}
+}
+
+// NewList creates a list value for a host function result. It copies the
+// element slice. An absent element (the zero Value) is invalid.
+func NewList(elements []Value) (Value, error) {
+	list := &value.List{Elements: make([]value.Value, len(elements))}
+
+	for index, element := range elements {
+		if element.inner == nil {
+			return Value{}, newUsageError(
+				"Elemen list tidak boleh kosong.",
+				"Gunakan NewNull untuk elemen null.")
+		}
+
+		list.Elements[index] = element.inner
+	}
+
+	return Value{inner: list}, nil
 }
 
 func wrapValue(inner value.Value) Value {

@@ -105,6 +105,12 @@ type FunctionInfo struct {
 	File            string
 }
 
+// HostFunction is a native function supplied by an embedding host.
+type HostFunction struct {
+	Arity int
+	Call  func(args []value.Value) (value.Value, error)
+}
+
 type returnSignal struct {
 	value value.Value
 }
@@ -128,6 +134,7 @@ func (continueSignal) Error() string {
 type Interpreter struct {
 	global           *Scope
 	functions        map[string]*FunctionInfo
+	hostFunctions    map[string]HostFunction
 	io               IO
 	file             string
 	depth            int
@@ -151,12 +158,13 @@ type Interpreter struct {
 
 func New(io IO, file string) *Interpreter {
 	return &Interpreter{
-		global:       newScope(nil),
-		functions:    make(map[string]*FunctionInfo),
-		io:           io,
-		file:         file,
-		stringRunes:  make(map[string][]rune),
-		stringCounts: make(map[string]int),
+		global:        newScope(nil),
+		functions:     make(map[string]*FunctionInfo),
+		hostFunctions: make(map[string]HostFunction),
+		io:            io,
+		file:          file,
+		stringRunes:   make(map[string][]rune),
+		stringCounts:  make(map[string]int),
 	}
 }
 
@@ -176,6 +184,12 @@ func (i *Interpreter) SetStepLimit(limit int) {
 func (i *Interpreter) SetDeadline(deadline time.Time) {
 	i.deadline = deadline
 	i.deadlineTicks = 0
+}
+
+// SetHostFunctions installs native functions for this interpreter. Host
+// functions are trusted code and are not covered by the language limits.
+func (i *Interpreter) SetHostFunctions(functions map[string]HostFunction) {
+	i.hostFunctions = functions
 }
 
 // SetFile changes the file name used by runtime diagnostics. The public API
@@ -1492,6 +1506,16 @@ func (i *Interpreter) evalCall(node *ast.Call, scope *Scope) (value.Value, error
 		return i.callFunction(function, args, node.Pos)
 	}
 
+	if host, exists := i.hostFunctions[node.Name]; exists {
+		if len(args) != host.Arity {
+			return nil, i.runtime(node.Pos,
+				fmt.Sprintf("Fungsi host %s membutuhkan %d argumen, bukan %d.",
+					node.Name, host.Arity, len(args)), "")
+		}
+
+		return i.callHostFunction(host, args, node.Pos, node.Name)
+	}
+
 	arity, isBuiltin := builtins.Arity[node.Name]
 
 	if !isBuiltin {
@@ -1888,6 +1912,46 @@ func (i *Interpreter) rejectCycle(list *value.List, argument value.Value, pos as
 	}
 
 	return nil
+}
+
+func (i *Interpreter) callHostFunction(
+	host HostFunction,
+	args []value.Value,
+	pos ast.Position,
+	name string,
+) (result value.Value, err error) {
+	if host.Call == nil {
+		return nil, i.runtime(pos,
+			fmt.Sprintf("Fungsi host %s tidak memiliki implementasi.", name),
+			"Periksa konfigurasi fungsi host.")
+	}
+
+	completed := false
+
+	defer func() {
+		if !completed {
+			_ = recover()
+			result = nil
+			err = i.runtime(pos,
+				fmt.Sprintf("Fungsi host %s gagal.", name),
+				"Periksa implementasi fungsi host.")
+		}
+	}()
+
+	result, callErr := host.Call(args)
+	completed = true
+
+	if callErr != nil {
+		return nil, i.runtime(pos,
+			fmt.Sprintf("Fungsi host %s gagal.", name),
+			"Periksa implementasi fungsi host.")
+	}
+
+	if result == nil {
+		return value.Nothing, nil
+	}
+
+	return result, nil
 }
 
 func (i *Interpreter) runtime(pos ast.Position, message, suggestion string) *basaerr.Error {
