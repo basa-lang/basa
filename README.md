@@ -2,7 +2,7 @@
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. This repository contains the reference implementation (the implementation that defines expected behavior): a tree-walking interpreter (it runs the syntax tree directly) written in Go. The project includes a command-line interface (CLI) and a REPL (read-eval-print loop). It also includes a conformance test suite (tests that compare the implementation with the specification).
 
-Status: early development, version 0.1.0. The language specification is frozen at version 1.0. The Go implementation is the reference for behavior. The project has no public release yet. The public Go API is available on the development branch in `pkg/basa`. It is experimental and not part of a published release yet.
+Status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. The Go implementation is the reference for behavior. The public Go API is available on the development branch in `pkg/basa`. It is experimental and not part of a published release yet.
 
 ## Why Basa
 
@@ -72,6 +72,7 @@ simpan nama: string = "Bray"
 simpan nilai = [80, 75, 90]
 
 nilai.tambah(100)
+nilai.ganti(1, 85)
 
 print("Halo, {nama}")
 simpan total = panjang(nilai)
@@ -88,7 +89,7 @@ Jumlah nilai: 4
 Faktorial 5: 120
 ```
 
-The language supports `simpan`, assignment, `jika`, `lain`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and string interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list method is `tambah`.
+The language supports `simpan`, assignment, `jika`, `lain`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and string interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
 
 ## Command line
 
@@ -103,9 +104,9 @@ basa --bantuan, -h   print usage
 
 Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error. A REPL limit error exits 1. [docs/design.md](docs/design.md) section 7.6 gives the full error and exit rules.
 
-## What version 1.0 does not include
+## What version 1.1 does not include
 
-- No assignment to a list index and no replacement method.
+- No assignment to a list index. Use `nilai.ganti(i, x)` to replace one element.
 - No `map`, classes, or user-defined methods.
 - No exceptions or try/catch.
 - No file input or output, network access, or module imports.
@@ -164,7 +165,7 @@ Read [AGENTS.md](AGENTS.md) and [docs/engineering.md](docs/engineering.md) befor
 
 ## Versioning
 
-The implementation uses semantic versioning. The first version is 0.1.0. The language specification has its own version, currently 1.0. [docs/design.md](docs/design.md) section 10 gives the compatibility rule. See [CHANGELOG.md](CHANGELOG.md).
+The implementation uses semantic versioning. The first version is 0.1.0. The language specification has its own version, currently 1.1. [docs/design.md](docs/design.md) section 10 gives the compatibility rule. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

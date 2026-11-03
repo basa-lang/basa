@@ -217,7 +217,7 @@ The tree-walking interpreter is small and easy to change. It is slower than a by
 
 One number type keeps the language small. The safe-integer rule prevents silent rounding above 2^53-1 while fractional and exponent forms stay available.
 
-Immutable strings and reference lists are predictable. The lack of index assignment keeps the current value model simple. P10 records the cost for users.
+Immutable strings and reference lists are predictable. `ganti` adds one checked mutation path without a general index assignment. P10 records the decision.
 
 Top-level functions only keep name resolution and hoisting simple. The language has no closures.
 

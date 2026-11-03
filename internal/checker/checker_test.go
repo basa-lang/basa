@@ -231,3 +231,28 @@ func TestFunctionCallUnknownParameterType(t *testing.T) {
 		t.Fatalf("the checker must defer an unknown argument type: %v", err)
 	}
 }
+
+func TestGantiMethodChecking(t *testing.T) {
+	valid := []string{
+		"simpan a = [1]\na.ganti(0, 2)",
+		"simpan a = [1]\na.ganti(0, null)",
+	}
+	for _, source := range valid {
+		if err := checkSource(t, source, checker.Options{}); err != nil {
+			t.Fatalf("valid ganti program rejected: %v", err)
+		}
+	}
+
+	invalid := []string{
+		"simpan a = [1]\na.ganti(0)",
+		"simpan a = [1]\na.ganti(0, 2, 3)",
+		"simpan a = [1]\na.ganti(\"0\", 2)",
+		"simpan x: number = 1\nx.ganti(0, 2)",
+		"simpan a = [1]\nganti(a, 0, 2)",
+	}
+	for _, source := range invalid {
+		if err := checkSource(t, source, checker.Options{}); err == nil {
+			t.Fatalf("invalid ganti program accepted: %q", source)
+		}
+	}
+}

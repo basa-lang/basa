@@ -15,7 +15,7 @@ The order is:
 
 ## 2. Principles
 
-- Compatibility first. A new feature must not break an existing program.
+- Compatibility first. A new feature must not break a valid existing program.
 - One decision at a time. A large feature needs a design record before code.
 - Security by design. A feature that reads files, loads code, or uses the network needs a threat model first.
 - Test before release. A feature is not done until its failure modes are tested.
@@ -36,11 +36,11 @@ The public API is experimental until implementation version 1.0. The first API s
 
 ## 4. Phase 1: language core
 
-These features are proposed. The order reflects dependency and user value. Each feature needs its own design record.
+These features are proposed. `ganti` is implemented. The rest are not. The order reflects dependency and user value. Each feature needs its own design record.
 
 | Order | Feature | Reason | Main risk |
 |---|---|---|---|
-| 1 | List index assignment and a replacement method | A list that cannot change an element forces a full rebuild for each change | Changes the mutation model and the checker rules. This is decision P10. See [design.md](design.md) section 12. |
+| 1 | List element replacement | A list that cannot change an element forces a full rebuild for each change. `ganti` is implemented in 1.1; direct index assignment stays out. | Changes the mutation model and the checker rules. This is decision P10. See [design.md](design.md) section 12. |
 | 2 | More list and string methods | Users need methods to remove, insert, sort, search, split, and join values | Method dispatch, reserved names, and return types |
 | 3 | `map` type | Key and value data is a basic need | Key equality, hash rules, and deterministic iteration order. This is decision P8. See [design.md](design.md) section 12. |
 | 4 | Records or structs | Named fields make data easier to read and inspect | Type system extension and field access rules |
@@ -84,7 +84,7 @@ No framework work starts until Phase 1 and Phase 2 have a stable base.
 | P6 | English keyword aliases other than `print` | Deferred until a real need appears. This is a compatibility decision. |
 | P8 | `map` type and object-oriented programming with `kelas` | Deferred until the implementation is stable. Methods for built-in types can come first. |
 | P9 | `bulat(x, n)` | Deferred until the rounding semantics are decided. |
-| P10 | Assignment to a list index or `ganti(index, value)` | Deferred. Version 1.0 builds a new list. This is the first proposed language feature. |
+| P10 | List element replacement | Implemented as `ganti(index, value)` in version 1.1. Direct index assignment stays out. |
 
 ## 8. Proposing a change
 
@@ -107,10 +107,10 @@ A feature that cannot meet these steps stays out of the language.
 
 | Area | State |
 |---|---|
-| Language specification | Version 1.0, frozen |
+| Language specification | Version 1.1, no public release yet |
 | Reference implementation | Version 0.1.0, tree-walking interpreter |
 | Documentation | Knowledge base is complete. Markdown lint and link checks run locally. CI enforcement is planned. |
 | Public API | Implemented on the development branch, not released |
 | Test and CI expansion | In progress |
-| Language features | Version 1.0 is deliberately small. Phase 1 lists the proposed order. |
+| Language features | Version 1.1 is deliberately small. Phase 1 lists the next work. |
 | Frameworks | Not started. They wait for a stable language and ecosystem. |

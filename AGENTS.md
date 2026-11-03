@@ -6,7 +6,7 @@ This file is the operating handbook for every AI agent that works in this reposi
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. The reference implementation is a tree-walking interpreter (it runs the syntax tree directly) written in Go. It has a CLI (command-line interface) and a REPL (read-eval-print loop). It also has a conformance test suite (tests that compare the implementation with the specification).
 
-Current status: early development, version 0.1.0. The language specification is frozen at version 1.0. The project has no public release yet. See [README.md](README.md) for the public status and the public API status.
+Current status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. See [README.md](README.md) for the public status and the public API status.
 
 ## 2. Sources of truth
 
@@ -104,11 +104,11 @@ These rules are part of the language design. Do not change a language rule witho
 - Functions are declared only at the top level and are hoisted (available before the definition line). Mutual recursion is allowed.
 - Functions can read globals. Writing a global requires `global name` at the top level of the function body, before the first assignment to that name.
 - Conditions must be boolean. There is no truthiness. `dan` and `atau` short-circuit (they skip the right side when the result is known) and return booleans.
-- Lists use reference semantics. `salin(x)` makes a deep copy. `nilai.tambah(x)` changes the list in place and returns no value.
+- Lists use reference semantics. `salin(x)` makes a deep copy. `nilai.tambah(x)` appends in place. `nilai.ganti(i, x)` replaces one element in place. Both return no value.
 - Strings are immutable and indexable. List equality compares contents recursively.
 - `null` is its own type. It supports equality and can be stored in lists. Other operations on null, including iteration, are errors. The checker reports a semantic error when null is statically known. Otherwise the interpreter reports a runtime error. A type annotation rejects null.
 - If the static type is known, the checker enforces a type annotation on declaration, parameter passing, and later assignment. The interpreter enforces the remaining annotation checks at runtime.
-- Runtime errors stop the program. Version 1.0 has no exceptions or try/catch.
+- Runtime errors stop the program. Version 1.1 has no exceptions or try/catch.
 - Error messages use formal Indonesian and the five-part error format in [docs/design.md](docs/design.md) section 6.
 - The CLI uses exit codes 0, 1, and 2. A failed stdout write is a runtime error with exit code 1. Output must never be dropped silently.
 - On Unix, Basa ignores SIGPIPE so a closed pipe reaches the write-error path.
@@ -117,7 +117,7 @@ These rules are part of the language design. Do not change a language rule witho
 - Modulo follows Python, including fractional and large operands. A nonzero result takes the sign of the divisor.
 - The checker rejects a statically known null, list, or boolean operand even when the other operand's static type is unknown. Only a known number or string operand defers to a runtime decision.
 - Descending ranges are empty. One-element ranges are valid even above 2^53-1. Distinct ascending endpoints must be safe integers.
-- Version 1.0 has no index assignment and no list replacement method. This is decision P10. Rebuild a list when an element must change.
+- Version 1.1 has no `daftar[i] = x` assignment. Use `daftar.ganti(i, x)` to replace one element. This is decision P10.
 - The resource limits are in [docs/design.md](docs/design.md) section 8. These values must not change without a security review. The key limits are call depth 1000, the depth that expressions and blocks share (10,000), safe integer 2^53-1, and REPL session work of 5,000,000 symbol units.
 - Call depth 1000 is a hard ceiling. Effective recursion can be lower when nested blocks or expressions use the shared 10,000-unit budget.
 - The REPL is line-oriented: a delimiter-balanced line is one submission, and an open bracket or brace continues the block.

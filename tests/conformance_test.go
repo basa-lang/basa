@@ -424,11 +424,195 @@ f(7)`,
 			errorContains: "Tambah adalah method",
 		},
 		{
+			name:          "ganti as a global call is unknown",
+			source:        `ganti([1], 0, 2)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "tidak dikenal",
+		},
+		{
+			name: "ganti remains a valid variable name",
+			source: `simpan ganti = 5
+print(ganti)`,
+			output: "5\n",
+		},
+		{
+			name: "ganti remains a valid function name",
+			source: `fungsi ganti() { kembalikan 7 }
+print(ganti())`,
+			output: "7\n",
+		},
+		{
+			name: "ganti remains a valid parameter name",
+			source: `fungsi tampil(ganti: number) { print(ganti) }
+tampil(4)`,
+			output: "4\n",
+		},
+		{
 			name: "method on non-list",
 			source: `simpan x: number = 1
 x.tambah(2)`,
 			errorKind:     basaerr.Semantic,
 			errorContains: "Method tambah hanya berlaku untuk list",
+		},
+		{
+			name: "ganti replaces an element",
+			source: `simpan a = [1, 2, 3]
+a.ganti(1, 9)
+print(a)`,
+			output: "[1, 9, 3]\n",
+		},
+		{
+			name: "ganti returns no value",
+			source: `simpan a = [1]
+print(a.ganti(0, 2))`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "tidak menghasilkan nilai",
+		},
+		{
+			name: "ganti method on a non-list",
+			source: `simpan x: number = 1
+x.ganti(0, 2)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "Method ganti hanya berlaku untuk list",
+		},
+		{
+			name: "ganti with too many arguments",
+			source: `simpan a = [1]
+a.ganti(0, 2, 3)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "membutuhkan 2 argumen",
+		},
+		{
+			name: "ganti accepts null",
+			source: `simpan a = [1]
+a.ganti(0, null)
+print(a)`,
+			output: "[null]\n",
+		},
+		{
+			name: "ganti accepts a nested list",
+			source: `simpan a = [1]
+simpan b = [2]
+a.ganti(0, b)
+print(a)`,
+			output: "[[2]]\n",
+		},
+		{
+			name: "ganti rejects a negative index",
+			source: `simpan a = [1]
+a.ganti(-1, 2)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "tidak boleh negatif",
+		},
+		{
+			name: "ganti rejects a fractional index",
+			source: `simpan a = [1]
+a.ganti(0.5, 2)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "bilangan bulat",
+		},
+		{
+			name: "ganti rejects an out-of-range index",
+			source: `simpan a = [1]
+a.ganti(1, 2)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "hanya memiliki 1 elemen",
+		},
+		{
+			name: "ganti rejects an empty list",
+			source: `simpan a = []
+a.ganti(0, 2)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "Daftar kosong",
+		},
+		{
+			name: "ganti rejects a non-number index",
+			source: `simpan a = [1]
+a.ganti("0", 2)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "Indeks ganti harus number",
+		},
+		{
+			name: "ganti arity",
+			source: `simpan a = [1]
+a.ganti(0)`,
+			errorKind:     basaerr.Semantic,
+			errorContains: "membutuhkan 2 argumen",
+		},
+		{
+			name: "ganti rejects self-reference",
+			source: `simpan a = [1]
+a.ganti(0, a)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "tidak boleh berisi",
+		},
+		{
+			name: "ganti rejects a containing parent",
+			source: `simpan a = [1]
+simpan b = [a]
+a.ganti(0, b)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "tidak boleh berisi",
+		},
+		{
+			name: "ganti mutates through an alias",
+			source: `simpan a = [1]
+simpan b = a
+a.ganti(0, 9)
+print(b)`,
+			output: "[9]\n",
+		},
+		{
+			name: "ganti evaluates the value before checking bounds",
+			source: `simpan a = [1]
+fungsi ubah() {
+  a.tambah(2)
+  kembalikan 9
+}
+a.ganti(1, ubah())
+print(a)`,
+			output: "[1, 9]\n",
+		},
+		{
+			name: "ganti checks bounds after the value grows an empty list",
+			source: `simpan a = []
+fungsi isi() {
+  a.tambah(5)
+  kembalikan 9
+}
+a.ganti(0, isi())
+print(a)`,
+			output: "[9]\n",
+		},
+		{
+			name: "ganti evaluates arguments from left to right",
+			source: `simpan a = [1]
+fungsi indeks() {
+  print("indeks")
+  kembalikan 0
+}
+fungsi nilai() {
+  print("nilai")
+  kembalikan 9
+}
+a.ganti(indeks(), nilai())`,
+			output: "indeks\nnilai\n",
+		},
+		{
+			name: "ganti rejects a transitive parent",
+			source: `simpan a = [1]
+simpan b = [a]
+simpan c = [b]
+a.ganti(0, c)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "tidak boleh berisi",
+		},
+		{
+			name: "ganti rejects a dynamic non-list receiver",
+			source: `fungsi f() { kembalikan 1 }
+f().ganti(0, 2)`,
+			errorKind:     basaerr.Runtime,
+			errorContains: "hanya berlaku untuk list",
 		},
 		{
 			name:   "list equality",
@@ -872,6 +1056,13 @@ a[0] = 2`,
 			errorContains: "P10",
 		},
 		{
+			name: "method result assignment not supported",
+			source: `simpan a = [1]
+a.tambah(2) = 3`,
+			errorKind:     basaerr.Syntax,
+			errorContains: "Hasil method",
+		},
+		{
 			name:          "unquoted text argument",
 			source:        `tampilkan (Halo, {nama})`,
 			errorKind:     basaerr.Syntax,
@@ -1094,6 +1285,28 @@ print(salin(akar))`,
 				t.Fatalf("output mismatch\nexpected: %q\nactual:   %q", test.output, output)
 			}
 		})
+	}
+}
+
+func TestGantiEvaluatesValueBeforeBoundsError(t *testing.T) {
+	output, err := runSource(`simpan a = [1]
+fungsi nilai() {
+  print("nilai")
+  kembalikan 9
+}
+a.ganti(1, nilai())`, nil)
+
+	if err == nil {
+		t.Fatal("expected an out-of-range error")
+	}
+
+	var basaError *basaerr.Error
+	if !errors.As(err, &basaError) || basaError.Kind != basaerr.Runtime {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if output != "nilai\n" {
+		t.Fatalf("value argument did not run before the bounds error: %q", output)
 	}
 }
 

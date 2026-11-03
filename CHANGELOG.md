@@ -4,6 +4,7 @@ This file documents all notable changes to this project. The project uses semant
 
 ## Unreleased
 
+- Added `nilai.ganti(indeks, nilai)` to replace one list element in place. The language specification moves to 1.1. Direct index assignment stays out.
 - Added the public Go API in `pkg/basa`: `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, opaque `Value`, public errors, and step, deadline, and state limits.
 - Added `Config.StateLimit`, constant-time state-unit accounting, a single-entry check cache, and unchanged-function registration deduplication.
 - Added checker base maps for initial globals and functions to avoid O(state) copies on stateful checks. Added a safe post-run check-cache update when globals did not change.
