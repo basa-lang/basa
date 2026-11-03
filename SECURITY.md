@@ -23,7 +23,7 @@ Basa is a local command-line interpreter and an in-process Go API. The attack su
 - Semantic analysis and runtime evaluation of untrusted programs.
 - The REPL, including multiline buffering and input handling.
 - CLI file handling, including path resolution and file type checks.
-- The public Go API, including the IO adapter, engine state, and public errors.
+- The public Go API, including the IO adapter, engine state, host functions, and public errors.
 - Error formatting and diagnostic output.
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. The in-process API reads the host reader and writes the host writer. The interpreter is not a sandbox.
@@ -44,7 +44,7 @@ A failed stdout write stops execution with a runtime error and a non-zero exit c
 
 Public error fields are sanitized, but treat all diagnostics as untrusted text. Runtime messages can include numbers and host I/O error text. The full diagnostic is not HTML-safe.
 
-The public Go API in `pkg/basa` exposes `Config.StepLimit`, `Config.Deadline`, and `Config.StateLimit`. The CLI sets none of them. The API is not a sandbox. An `Engine` owns its globals, functions, and streams, including buffered input, for its lifetime. Do not share one engine across mutually untrusted programs, tenants, or requests, and do not copy an `Engine` value. The engine wraps `Config.Stdin` in a buffered reader. Pass a fresh reader to each engine or `Run` call. `StateLimit` cannot bound the one-shot `Run` helper, which creates and discards its engine.
+The public Go API in `pkg/basa` exposes `Config.StepLimit`, `Config.Deadline`, `Config.StateLimit`, and `Config.HostFunctions`. A host function is trusted host code. It runs on the engine goroutine and is not covered by the language limits. A host callback must not call back into the same engine. A host callback error or panic becomes a runtime error with a generic message. The CLI sets none of them. The API is not a sandbox. An `Engine` owns its globals, functions, and streams, including buffered input, for its lifetime. Do not share one engine across mutually untrusted programs, tenants, or requests, and do not copy an `Engine` value. The engine wraps `Config.Stdin` in a buffered reader. Pass a fresh reader to each engine or `Run` call. `StateLimit` cannot bound the one-shot `Run` helper, which creates and discards its engine.
 
 The deadline is cooperative and does not cover parsing, checking, blocking host I/O, or every large value operation. `MaxEngineStateUnits` and `StateLimit` are symbol-table budgets, not memory bounds. `StepLimit` is not a memory bound. A program can allocate large values within the per-item limits. Neither control replaces process or WASM isolation.
 

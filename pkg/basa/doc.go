@@ -9,7 +9,7 @@
 //
 // A Program is compiled once and can run on multiple engines. An Engine keeps
 // global variables and functions across runs. A Config controls input, output,
-// the step limit, the deadline, and the engine state limit. An Engine caches a
+// the step limit, the deadline, the engine state limit, and host functions. An Engine caches a
 // successful check for one compiled Program. It rechecks after the
 // checker-visible state changes, and a RunSource call clears the cache.
 package basa

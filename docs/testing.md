@@ -227,7 +227,8 @@ The public Go API is available on the development branch in `pkg/basa`. Most tes
 
 - `Compile`, `Run`, `Engine.Run`, and `Engine.RunSource`.
 - State across runs, global and function replacement, parameter type checks, and type changes.
-- `Result` and the opaque `Value`, including list views and equality.
+- `Result` and the opaque `Value`, including list views, indexing, construction, and equality.
+- Host functions, arity, name conflicts, errors, and panic recovery.
 - Public errors, error kinds, positions, diagnostics, and sanitization.
 - Source, input, step, deadline, and engine state limits.
 - Check-cache identity and invalidation, including clearing the compiled-program cache after a `RunSource` call. A parse or check failure clears it too.
@@ -313,7 +314,6 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 | Gap | Reason | Action |
 |---|---|---|
 | Race detector locally | cgo and a C compiler are absent on the development host | CI runs the gate on Linux |
-| Public API depth | The first API slice has no host functions or deep value inspection | Add them in a later slice |
 | Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate after the hot paths stabilize |
 
 ## 7. Adding a test

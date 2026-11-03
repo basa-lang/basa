@@ -1238,6 +1238,11 @@ func validCorrectionSegment(segment string) bool {
 	return true
 }
 
+// IsValidIdentifier reports whether name follows the Basa identifier rule.
+func IsValidIdentifier(name string) bool {
+	return isValidIdentifier(name)
+}
+
 func isValidIdentifier(name string) bool {
 	runes := []rune(name)
 	if len(runes) == 0 {

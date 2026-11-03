@@ -4,6 +4,7 @@ This file documents all notable changes to this project. The project uses semant
 
 ## Unreleased
 
+- Added host functions to `Config` and value constructors to `pkg/basa`. Added `Value.Index` and `Value.ListLength`. Host functions are trusted code outside the language limits.
 - Added `nilai.ganti(indeks, nilai)` to replace one list element in place. The language specification moves to 1.1. Direct index assignment stays out.
 - Added the public Go API in `pkg/basa`: `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, opaque `Value`, public errors, and step, deadline, and state limits.
 - Added `Config.StateLimit`, constant-time state-unit accounting, a single-entry check cache, and unchanged-function registration deduplication.

@@ -143,7 +143,7 @@ Supporting packages:
 - `internal/basaerr` defines the error type and the diagnostic formatter.
 - `internal/builtins` centralizes built-in names and arities (the number of arguments each built-in accepts).
 - `cmd/basa` implements the CLI and the REPL.
-- `pkg/basa` implements the public in-process API. It wraps the pipeline and exposes configuration, engines, programs, results, values, errors, and limits.
+- `pkg/basa` implements the public in-process API. It wraps the pipeline and exposes configuration, engines, host functions, programs, results, values, errors, and limits.
 
 [docs/architecture.md](docs/architecture.md) gives the full package map, the data flow, and the enforcement points.
 

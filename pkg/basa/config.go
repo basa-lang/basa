@@ -1,10 +1,14 @@
 package basa
 
 import (
+	"fmt"
 	"io"
+	"sort"
 	"time"
 
+	"github.com/basa-lang/basa/internal/checker"
 	"github.com/basa-lang/basa/internal/interpreter"
+	"github.com/basa-lang/basa/internal/parser"
 )
 
 const (
@@ -52,6 +56,12 @@ type Config struct {
 	// helper creates and discards an engine, so StateLimit cannot bound one
 	// Run call.
 	StateLimit int
+
+	// HostFunctions maps a Basa function name to a native callback. A program
+	// cannot declare a function or variable with the same name. Compile does
+	// not know these names; use Engine.RunSource or Run for a program that
+	// calls one.
+	HostFunctions map[string]HostFunction
 }
 
 func (c Config) validate() error {
@@ -65,6 +75,41 @@ func (c Config) validate() error {
 		return newUsageError(
 			"StateLimit tidak boleh negatif.",
 			"Gunakan 0 untuk batas bawaan atau nilai positif.")
+	}
+
+	names := make([]string, 0, len(c.HostFunctions))
+	for name := range c.HostFunctions {
+		names = append(names, name)
+	}
+
+	sort.Strings(names)
+
+	for _, name := range names {
+		function := c.HostFunctions[name]
+
+		if !parser.IsValidIdentifier(name) {
+			return newUsageError(
+				fmt.Sprintf("Nama fungsi host %q tidak sah.", name),
+				"Gunakan nama identifier Basa, misalnya ambilWaktu.")
+		}
+
+		if checker.IsReservedName(name) {
+			return newUsageError(
+				fmt.Sprintf("Nama fungsi host %q memakai nama yang dicadangkan.", name),
+				"Gunakan nama fungsi host yang lain.")
+		}
+
+		if function.Arity < 0 {
+			return newUsageError(
+				fmt.Sprintf("Arity fungsi host %q tidak boleh negatif.", name),
+				"Gunakan 0 atau nilai positif.")
+		}
+
+		if function.Call == nil {
+			return newUsageError(
+				fmt.Sprintf("Fungsi host %q tidak memiliki implementasi.", name),
+				"Isi field Call.")
+		}
 	}
 
 	return nil

@@ -27,12 +27,12 @@ The order is:
 | Work | Status | Notes |
 |---|---|---|
 | Documentation knowledge base | Done | Root files, `docs/` structure, and decision records |
-| Public Go API | Implemented on `dev`, not released | `pkg/basa` with `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, an opaque `Value`, public errors, tests, benchmarks, and fuzz coverage |
+| Public Go API | Implemented on `dev`, not released | `pkg/basa` with config, engine, compile, run, host functions, opaque values, errors, tests, and fuzzing |
 | Test levels and CI expansion | Done for the current scope | Public API tests, fuzzing, markdownlint, link checks, and race with cgo run in CI. Staticcheck and gosec are still planned. |
 | Branch strategy | Defined | `main`, `dev`, `staging`, and temporary work branches |
 | Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish |
 
-The public API is experimental until implementation version 1.0. The first API slice is implemented on the development branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, the opaque `Value`, public errors, and limits. A later slice can add host functions and deeper value inspection. See [embedding.md](embedding.md) for the API.
+The public API is experimental until implementation version 1.0. It is implemented on the development branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, host functions, the opaque `Value`, public errors, and limits. See [embedding.md](embedding.md) for the API.
 
 ## 4. Phase 1: language core
 

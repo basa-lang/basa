@@ -40,6 +40,12 @@ var methodNames = map[string]bool{
 	"tambah": true,
 }
 
+// IsReservedName reports whether name is a keyword, type name, built-in, or
+// reserved method name.
+func IsReservedName(name string) bool {
+	return reserved[name] || typeNames[name] || builtins.IsBuiltin(name) || methodNames[name]
+}
+
 type Binding struct {
 	TypeName string
 }
@@ -103,6 +109,7 @@ func (s *Scope) lookup(name string) (*Scope, Binding, bool) {
 type Options struct {
 	InitialGlobals       map[string]string
 	InitialFunctions     map[string][]ast.Param
+	HostFunctions        map[string]int
 	AllowGlobalRedeclare bool
 	AllowFunctionReplace bool
 }
@@ -152,6 +159,11 @@ func (c *Checker) functionExists(name string) bool {
 func (c *Checker) isInitialFunction(name string) bool {
 	_, ok := c.options.InitialFunctions[name]
 	return ok
+}
+
+func (c *Checker) hostFunctionArity(name string) (int, bool) {
+	arity, ok := c.options.HostFunctions[name]
+	return arity, ok
 }
 
 func (c *Checker) Check() error {
@@ -879,6 +891,16 @@ func (c *Checker) checkRangeEndpoint(expression ast.Expr, scope *Scope) {
 }
 
 func (c *Checker) checkCall(call *ast.Call, scope *Scope) {
+	if arity, exists := c.hostFunctionArity(call.Name); exists {
+		if len(call.Args) != arity {
+			c.fail(call.Pos,
+				fmt.Sprintf("Fungsi host %s membutuhkan %d argumen, bukan %d.",
+					call.Name, arity, len(call.Args)), "")
+		}
+
+		return
+	}
+
 	if params, exists := c.functionParams(call.Name); exists {
 		if len(call.Args) != len(params) {
 			c.fail(call.Pos,
@@ -974,6 +996,12 @@ func (c *Checker) checkCall(call *ast.Call, scope *Scope) {
 }
 
 func (c *Checker) checkVariable(name string, pos ast.Position, scope *Scope) {
+	if _, ok := c.hostFunctionArity(name); ok {
+		c.fail(pos, fmt.Sprintf("%q adalah fungsi host dan tidak dapat dipakai sebagai nilai.", name),
+			"Panggil dengan tanda kurung, misalnya nama(...).")
+		return
+	}
+
 	if c.functionExists(name) {
 		c.fail(pos, fmt.Sprintf("Nama fungsi %q tidak dapat dipakai sebagai nilai.", name),
 			"Panggil dengan tanda kurung, misalnya nama(...).")
@@ -1003,6 +1031,11 @@ func (c *Checker) checkVariable(name string, pos ast.Position, scope *Scope) {
 
 func (c *Checker) ensureNameAllowed(name string, pos ast.Position) {
 	if c.err != nil {
+		return
+	}
+
+	if _, ok := c.hostFunctionArity(name); ok {
+		c.fail(pos, fmt.Sprintf("%q adalah nama fungsi host dan tidak dapat dipakai sebagai nama sendiri.", name), "")
 		return
 	}
 
