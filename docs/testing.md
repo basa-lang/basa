@@ -27,10 +27,10 @@ This document explains how the project tests Basa. It covers the test levels, th
 | Fuzz | Search for panics and hangs | Five fuzz targets | Yes, short runs |
 | Static analysis | Find suspicious code and known vulnerabilities | `gofmt`, `go vet`, `govulncheck` | Yes |
 | Cross-platform build | Prove that every documented target compiles | Five `go build` commands | Yes on Linux |
-| Race | Find data races | `go test -race ./...` | No, the default build does not enable cgo (the Go mechanism for calling C code) |
+| Race | Find data races | `go test -race ./...` | Yes, Linux CI with cgo |
 | Performance | Measure time and memory on known cases | `go test -bench=. ./pkg/basa` | No |
 | Public API | Prove the public Go API | `go test ./pkg/basa` and `FuzzPublicAPI` | Yes |
-| Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Local gate |
+| Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Yes |
 | Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
 
 ## 3. Level details
@@ -148,7 +148,7 @@ The interpreter target uses bounded stdin, a writer that can fail, and a step li
 | `govulncheck` | Required in CI | `govulncheck ./...` |
 | `staticcheck` | Planned | `staticcheck ./...` |
 | `gosec` | Planned | `gosec ./...` |
-| `markdownlint` | Required locally for docs | `npx markdownlint-cli2@0.18.1` |
+| `markdownlint` | Required in CI for docs | `npx markdownlint-cli2@0.18.1` |
 
 CI pins `govulncheck` version 1.9.0. The release verification runs it on the stable and pinned toolchains.
 
@@ -166,9 +166,9 @@ The build uses `-trimpath` and strips symbols for release archives.
 
 ### 3.11 Race
 
-The race detector needs cgo and a C compiler. The default build does not enable cgo, so race testing is not part of the default pipeline. The interpreter starts no goroutines and keeps no shared mutable state across instances, so the risk is low. Do not claim that a race test ran unless you ran the command and saw its output.
+The race detector needs cgo and a C compiler. CI runs it on Linux with the stable toolchain. The local development host has no C compiler, so it cannot run this gate locally. The interpreter starts no goroutines and keeps no shared mutable state across instances, so the risk is low. Do not claim that a race test ran unless you ran the command and saw its output.
 
-If a C compiler is available, run:
+Run it on a host with a C compiler:
 
 ```sh
 CGO_ENABLED=1 go test -race ./...
@@ -252,7 +252,7 @@ npx markdownlint-cli2@0.18.1
 python3 scripts/check_docs_links.py
 ```
 
-The automated part runs locally now. CI enforcement is planned.
+The automated part runs locally and in the CI docs job.
 
 ### 3.15 Release verification
 
@@ -273,6 +273,8 @@ The current CI matrix:
 |---|---|---|---|
 | Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. |
 | Vulnerability scan | Linux | stable | `govulncheck` v1.9.0 |
+| Documentation and links | Linux | stable | `markdownlint` and the relative link check |
+| Race detector | Linux | stable | `go test -race -count=1 ./...` with cgo |
 | Short fuzz | Linux, Windows | stable | Five targets, 10 seconds each |
 
 Formatting, the tag validator, cross-builds, and the SIGPIPE check run only on Linux with the stable toolchain.
@@ -296,11 +298,9 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 
 | Gap | Reason | Action |
 |---|---|---|
-| Race detector | cgo and a C compiler are absent on the development host | Run it on a host with a C compiler or in CI with cgo enabled |
+| Race detector locally | cgo and a C compiler are absent on the development host | CI runs the gate on Linux |
 | Public API depth | The first API slice has no host functions or deep value inspection | Add them in a later slice |
 | Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate when the hot paths are stable |
-| Markdown lint in CI | Planned for the testing milestone | Add a docs job with a pinned Node.js version |
-| Link check in CI | Planned for the testing milestone | Add a relative link check to the docs job |
 
 ## 7. Adding a test
 

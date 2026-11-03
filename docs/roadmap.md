@@ -28,7 +28,7 @@ The order is:
 |---|---|---|
 | Documentation knowledge base | Done | Root files, `docs/` structure, and decision records |
 | Public Go API | Implemented on `dev`, not released | `pkg/basa` with `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, an opaque `Value`, public errors, tests, benchmarks, and fuzz coverage |
-| Test levels and CI expansion | In progress | Public API tests and fuzzing are in. Staticcheck, gosec, markdownlint CI, and race with cgo are still planned. |
+| Test levels and CI expansion | Done for the current scope | Public API tests, fuzzing, markdownlint, link checks, and race with cgo run in CI. Staticcheck and gosec are still planned. |
 | Branch strategy | Defined | `main`, `dev`, `staging`, and temporary work branches |
 | Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish |
 
@@ -111,6 +111,6 @@ A feature that cannot meet these steps stays out of the language.
 | Reference implementation | Version 0.1.0, tree-walking interpreter |
 | Documentation | Knowledge base is complete. Markdown lint and link checks run locally. CI enforcement is planned. |
 | Public API | Implemented on the development branch, not released |
-| Test and CI expansion | In progress |
+| Test and CI expansion | Current scope complete |
 | Language features | Version 1.1 is deliberately small. Phase 1 lists the next work. |
 | Frameworks | Not started. They wait for a stable language and ecosystem. |
