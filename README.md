@@ -10,8 +10,9 @@ Basa is a bridge language. It helps a new programmer read code in their own lang
 
 - Indonesian control flow and built-ins: `simpan`, `jika`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `tampilkan`.
 - English type names: `number`, `string`, `boolean`, `list`.
-- Standard C-family symbols: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `{`, `}`, `[`, `]`.
-- Strict semantics: conditions must be boolean, and globals need an explicit `global` declaration. Strings are immutable. Lists use reference semantics (assignment shares one list), and `salin` makes an explicit copy.
+- Standard C-family arithmetic and comparison symbols: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `>`, `<=`, `>=`.
+- Standard grouping symbols: `{`, `}`, `[`, `]`.
+- Strict semantics: conditions must be boolean. Globals need an explicit `global` declaration. Strings are immutable. Lists use reference semantics (assignment shares one list), and `salin` makes an explicit copy.
 - Indonesian error messages include a source location, a caret that marks the full error range, and a concrete suggestion. They often add a corrected example under `Maksud Anda` or a rule reminder under `Petunjuk`.
 - One native binary with no runtime dependency, no package manager, and no external library.
 
@@ -89,7 +90,7 @@ Jumlah nilai: 4
 Faktorial 5: 120
 ```
 
-The language supports `simpan`, assignment, `jika`, `lain`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and string interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
+The language has variables, assignment, conditionals, loops, functions, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
 
 ## Command line
 

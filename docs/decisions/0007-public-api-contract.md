@@ -62,7 +62,7 @@ type Result struct {
 }
 ```
 
-`Result.Value` is the value of the last top-level statement when that statement is an expression. It is a zero `Value` for any other statement.
+`Result.Value` is the value of the last top-level statement for an expression. It is a zero `Value` for any other statement.
 
 `Value` is opaque. It exposes:
 
@@ -107,9 +107,13 @@ type Error struct {
 - `Error()` returns the sanitized `Message`.
 - `File`, `Message`, `Suggestion`, `Hint`, and `Correction` are sanitized for logs. Treat them as untrusted text.
 - Line and column numbers are 1-based. Zero means absent. `EndColumn` is inclusive.
-- `Diagnostic(source string) string` returns the full Indonesian diagnostic, including the source line and caret when the error has an internal diagnostic. For a usage error, it returns the message and the suggestion.
+- For an internal diagnostic, `Diagnostic(source string) string` returns the full Indonesian diagnostic with the source line and caret. For a usage error, it returns the message and the suggestion.
 - Callers can use `errors.As` with `*basa.Error`.
-- The kinds are: syntax for lexer and parser errors, semantic for checker errors, runtime for interpreter errors and in-run limits, and usage for invalid API calls, source size, and engine state.
+- The kinds are syntax, semantic, runtime, and usage.
+- Syntax covers lexer and parser errors.
+- Semantic covers checker errors.
+- Runtime covers interpreter errors and in-run limits.
+- Usage covers invalid API calls, source size, and engine state.
 - For an error raised in a function body, `File` and `Line` refer to the source that defined the function. The host must keep the source of each file to format that diagnostic. An arity or parameter error at the call site reports the caller file.
 
 ### Resource limits

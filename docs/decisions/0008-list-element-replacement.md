@@ -5,7 +5,7 @@
 
 ## Context
 
-Version 1.0 left P10 open. A program could add an element with `tambah`, but replacing one element required building a new list. That workaround copies the whole list and obscures the intent.
+Version 1.0 left P10 open. A program can add an element with `tambah`, but replacing one element required building a new list. That workaround copies the whole list and obscures the intent.
 
 Version 1.0 has no public release. The project can add an additive feature before the first release without breaking a valid existing program. A source that called the unknown `ganti` method before is not a valid version 1.0 program.
 

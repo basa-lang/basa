@@ -78,7 +78,7 @@ Runtime values are `float64`, `string`, `bool`, `value.NullType`, `*value.List`,
 
 The REPL creates one interpreter and keeps it alive for the session. Each submission runs through the lexer, parser, checker, and interpreter. The checker receives the current global types and the current function names. The REPL allows a global redeclaration and a function replacement so a user can correct an earlier entry.
 
-The `pkg/basa` API uses the same pipeline. `Compile` runs the lexer, parser, and a state-free checker pass. `Engine.RunSource` clears the compiled-program cache on entry and checks against the current engine state. `Engine.Run` keeps a single-entry check cache. It rechecks on the first run, on a different compiled `Program` identity, and after the checker-visible state changes. The engine tracks its symbol-table units in constant time and skips re-registering the exact same syntax tree, such as a repeated `Engine.Run` of one `Program`.
+The `pkg/basa` API uses the same pipeline. `Compile` runs the lexer, parser, and a state-free checker pass. `Engine.RunSource` clears the compiled-program cache on entry and checks against the current engine state. `Engine.Run` keeps a single-entry check cache. It rechecks on the first run, on a different compiled `Program` identity, and after the checker-visible state changes. The engine tracks its symbol-table units in constant time. It also skips re-registering the exact same syntax tree, such as a repeated `Engine.Run` of one `Program`.
 
 ## 5. Error flow
 
@@ -157,7 +157,7 @@ The lexer strips one leading BOM. It rejects a second BOM and invalid UTF-8 as s
 
 On Unix, `signal_unix.go` ignores SIGPIPE. A closed output pipe then reaches the normal write-error path.
 
-The REPL reads logical lines, tracks open delimiters, and runs one balanced submission at a time. A logical line ends with LF, CRLF, or CR. It keeps an absolute line counter, a bounded list of submission sources for diagnostics, and a session work counter. A blank line and a discarded line still advance the absolute line number. A discard happens when a line is too long, the buffer is too large, or the entry exceeds the line cap.
+The REPL reads logical lines, tracks open delimiters, and runs one balanced submission at a time. A logical line ends with LF, CRLF, or CR. It keeps an absolute line counter, a bounded list of submission sources for diagnostics, and a session work counter. A blank line and a discarded line still advance the absolute line number. A line that is too long, a buffer that is too large, or an entry above the line cap causes a discard.
 
 ## 8. Concurrency and determinism
 
