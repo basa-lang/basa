@@ -978,39 +978,86 @@ func (i *Interpreter) eval(expression ast.Expr, scope *Scope) (value.Value, erro
 					node.Name, value.Describe(object)), "")
 		}
 
-		if node.Name != "tambah" {
+		switch node.Name {
+		case "tambah":
+			if len(node.Args) != 1 {
+				return nil, i.runtime(node.Pos,
+					fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+			}
+
+			argument, err := i.eval(node.Args[0], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err = i.ensureValue(argument, node.Pos, "tambah")
+
+			if err != nil {
+				return nil, err
+			}
+
+			if err := i.rejectCycle(list, argument, node.Pos); err != nil {
+				return nil, err
+			}
+
+			list.Elements = append(list.Elements, argument)
+			return value.Nothing, nil
+
+		case "ganti":
+			if len(node.Args) != 2 {
+				return nil, i.runtime(node.Pos,
+					fmt.Sprintf("Method ganti membutuhkan 2 argumen, bukan %d.", len(node.Args)), "")
+			}
+
+			indexValue, err := i.eval(node.Args[0], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			indexValue, err = i.ensureValue(indexValue, node.Pos, "ganti")
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err := i.eval(node.Args[1], scope)
+
+			if err != nil {
+				return nil, err
+			}
+
+			argument, err = i.ensureValue(argument, node.Pos, "ganti")
+
+			if err != nil {
+				return nil, err
+			}
+
+			index, err := i.indexNumber(indexValue, expressionPosition(node.Args[0]))
+
+			if err != nil {
+				return nil, err
+			}
+
+			position, err := i.listIndex(index, len(list.Elements), expressionPosition(node.Args[0]))
+
+			if err != nil {
+				return nil, err
+			}
+
+			if err := i.rejectCycle(list, argument, node.Pos); err != nil {
+				return nil, err
+			}
+
+			list.Elements[position] = argument
+			return value.Nothing, nil
+
+		default:
 			return nil, i.runtime(node.Pos,
 				fmt.Sprintf("Method %q tidak dikenal.", node.Name),
-				"MVP hanya menyediakan method tambah.")
+				"Gunakan method tambah atau ganti untuk list.")
 		}
-
-		if len(node.Args) != 1 {
-			return nil, i.runtime(node.Pos,
-				fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
-		}
-
-		argument, err := i.eval(node.Args[0], scope)
-
-		if err != nil {
-			return nil, err
-		}
-
-		argument, err = i.ensureValue(argument, node.Pos, "tambah")
-
-		if err != nil {
-			return nil, err
-		}
-
-		if nested, ok := argument.(*value.List); ok {
-			if nested == list || value.ContainsList(nested, list) {
-				return nil, i.runtime(node.Pos,
-					"List tidak boleh berisi dirinya sendiri atau induknya.",
-					"Gunakan salin(nilai) untuk membuat salinan yang berdiri sendiri.")
-			}
-		}
-
-		list.Elements = append(list.Elements, argument)
-		return value.Nothing, nil
 
 	case *ast.Index:
 		object, err := i.eval(node.Object, scope)
@@ -1037,38 +1084,21 @@ func (i *Interpreter) eval(expression ast.Expr, scope *Scope) (value.Value, erro
 			return nil, err
 		}
 
-		index, ok := indexValue.(float64)
+		index, err := i.indexNumber(indexValue, expressionPosition(node.Index))
 
-		if !ok || math.IsNaN(index) || math.IsInf(index, 0) || math.Trunc(index) != index {
-			return nil, i.runtime(expressionPosition(node.Index),
-				fmt.Sprintf("Indeks harus bilangan bulat yang terbatas, bukan %s.", value.Describe(indexValue)),
-				"Gunakan indeks bilangan bulat yang terbatas.")
-		}
-
-		if index < 0 {
-			return nil, i.runtime(expressionPosition(node.Index),
-				fmt.Sprintf("Indeks tidak boleh negatif: %s.", value.NumberString(index)),
-				"Indeks dimulai dari 0.")
+		if err != nil {
+			return nil, err
 		}
 
 		switch collection := object.(type) {
 		case *value.List:
-			length := len(collection.Elements)
+			position, err := i.listIndex(index, len(collection.Elements), node.Pos)
 
-			if length == 0 {
-				return nil, i.runtime(node.Pos,
-					"Daftar kosong tidak memiliki elemen.",
-					"Periksa panjang daftar sebelum mengakses indeks.")
+			if err != nil {
+				return nil, err
 			}
 
-			if index >= float64(length) {
-				return nil, i.runtime(node.Pos,
-					fmt.Sprintf("Daftar hanya memiliki %d elemen (indeks 0 sampai %d), sedangkan program meminta elemen ke-%s.",
-						length, length-1, value.NumberString(index)),
-					"Periksa kembali indeks yang digunakan.")
-			}
-
-			return collection.Elements[int(index)], nil
+			return collection.Elements[position], nil
 
 		case string:
 			if len(collection) <= maxCachedStringBytes {
@@ -1807,6 +1837,57 @@ func (i *Interpreter) finiteNumber(number float64, pos ast.Position) (value.Valu
 	}
 
 	return number, nil
+}
+
+func (i *Interpreter) indexNumber(indexValue value.Value, pos ast.Position) (float64, error) {
+	index, ok := indexValue.(float64)
+
+	if !ok || math.IsNaN(index) || math.IsInf(index, 0) || math.Trunc(index) != index {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Indeks harus bilangan bulat yang terbatas, bukan %s.", value.Describe(indexValue)),
+			"Gunakan indeks bilangan bulat yang terbatas.")
+	}
+
+	if index < 0 {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Indeks tidak boleh negatif: %s.", value.NumberString(index)),
+			"Indeks dimulai dari 0.")
+	}
+
+	return index, nil
+}
+
+func (i *Interpreter) listIndex(index float64, length int, pos ast.Position) (int, error) {
+	if length == 0 {
+		return 0, i.runtime(pos,
+			"Daftar kosong tidak memiliki elemen.",
+			"Periksa panjang daftar sebelum memakai indeks.")
+	}
+
+	if index >= float64(length) {
+		return 0, i.runtime(pos,
+			fmt.Sprintf("Daftar hanya memiliki %d elemen (indeks 0 sampai %d), sedangkan indeks yang diminta adalah %s.",
+				length, length-1, value.NumberString(index)),
+			"Periksa kembali indeks yang digunakan.")
+	}
+
+	return int(index), nil
+}
+
+func (i *Interpreter) rejectCycle(list *value.List, argument value.Value, pos ast.Position) error {
+	nested, ok := argument.(*value.List)
+
+	if !ok {
+		return nil
+	}
+
+	if nested == list || value.ContainsList(nested, list) {
+		return i.runtime(pos,
+			"List tidak boleh berisi dirinya sendiri atau induknya.",
+			"Gunakan salin(nilai) untuk membuat salinan yang berdiri sendiri.")
+	}
+
+	return nil
 }
 
 func (i *Interpreter) runtime(pos ast.Position, message, suggestion string) *basaerr.Error {

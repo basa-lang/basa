@@ -93,6 +93,7 @@ selagi i < 3 {
 }`,
 		`simpan a = [1, 2]
 a.tambah(3)
+a.ganti(0, 9)
 print(a)`,
 		`fungsi f(n: number) {
   jika n == 0 { kembalikan 0 }

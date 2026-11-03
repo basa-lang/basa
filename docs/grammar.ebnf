@@ -1,4 +1,4 @@
-(* Basa v1.0 grammar. Normative syntax reference.
+(* Basa v1.1 grammar. Normative syntax reference.
    See design.md for semantics.
    Comments, whitespace, and line endings are handled by the lexer.
    Semantic rules such as scope, global placement, and reserved names are

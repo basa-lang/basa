@@ -62,7 +62,7 @@ Unit tests live next to the package they test. They cover:
 - Successful programs and exact output.
 - Syntax errors, semantic errors, and runtime errors.
 - Input and EOF.
-- Null, lists, ranges, loops, functions, recursion, and annotations.
+- Null, lists, list replacement with `ganti`, ranges, loops, functions, recursion, and annotations.
 - Reserved names and built-in arity.
 - Resource limits and crash regressions.
 - The README example.

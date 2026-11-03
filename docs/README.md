@@ -50,6 +50,6 @@ The documentation rules are in [../AGENTS.md](../AGENTS.md) section 15. This ind
 
 ## Status
 
-The implementation is version 0.1.0. The language specification is version 1.0 and is frozen. The public Go API is available on the development branch in `pkg/basa` and is experimental. See [../README.md](../README.md) for the public status and [embedding.md](embedding.md) for integration.
+The implementation is version 0.1.0. The language specification is version 1.1 and has no public release yet. The public Go API is available on the development branch in `pkg/basa` and is experimental. See [../README.md](../README.md) for the public status and [embedding.md](embedding.md) for integration.
 
 Do not run untrusted programs in a host process. The language is not a sandbox. See [../SECURITY.md](../SECURITY.md) for the security policy.

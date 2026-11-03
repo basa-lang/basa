@@ -724,14 +724,31 @@ func (c *Checker) checkExpression(expression ast.Expr, scope *Scope, context *Co
 			return
 		}
 
-		if node.Name != "tambah" {
-			c.fail(node.Pos, fmt.Sprintf("Method %q tidak dikenal.", node.Name),
-				"MVP hanya menyediakan method tambah untuk list.")
-			return
-		}
+		switch node.Name {
+		case "tambah":
+			if len(node.Args) != 1 {
+				c.fail(node.Pos, fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+				return
+			}
+		case "ganti":
+			if len(node.Args) != 2 {
+				c.fail(node.Pos,
+					fmt.Sprintf("Method ganti membutuhkan 2 argumen, bukan %d.", len(node.Args)),
+					"Berikan indeks dan nilai_baru.")
+				return
+			}
 
-		if len(node.Args) != 1 {
-			c.fail(node.Pos, fmt.Sprintf("Method tambah membutuhkan 1 argumen, bukan %d.", len(node.Args)), "")
+			indexType := c.staticType(node.Args[0], scope)
+
+			if indexType != "" && indexType != "number" {
+				c.fail(expressionPosition(node.Args[0]),
+					fmt.Sprintf("Indeks ganti harus number, bukan %s.", indexType),
+					"Gunakan indeks bertipe number.")
+				return
+			}
+		default:
+			c.fail(node.Pos, fmt.Sprintf("Method %q tidak dikenal.", node.Name),
+				"Gunakan method tambah atau ganti untuk list.")
 			return
 		}
 
@@ -739,7 +756,7 @@ func (c *Checker) checkExpression(expression ast.Expr, scope *Scope, context *Co
 
 		if static != "" && static != "list" {
 			c.fail(expressionPosition(node.Object),
-				fmt.Sprintf("Method tambah hanya berlaku untuk list, bukan %s.", static), "")
+				fmt.Sprintf("Method %s hanya berlaku untuk list, bukan %s.", node.Name, static), "")
 		}
 
 	case *ast.Index:

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
+- P10: Implemented in version 1.1 by [0008](0008-list-element-replacement.md)
 
 ## Context
 
