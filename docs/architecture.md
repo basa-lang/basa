@@ -52,9 +52,11 @@ Supporting packages:
 │   ├── lexer/                 Source to tokens
 │   ├── parser/                Tokens to AST
 │   └── value/                 Runtime values and value limits
+├── cmd/basa-playground/       Local static server for the playground
 ├── examples/                  Runnable Basa programs
 ├── pkg/basa/                  Public in-process API
-├── scripts/                   Release tag validator, docs link checker, and tests
+├── playground/                Browser WASM playground
+├── scripts/                   Release, docs, and playground build helpers
 ├── tests/                     Conformance and fuzz tests, and testdata
 ├── docs/                      Knowledge base
 └── .github/                   CI, release workflow, and Dependabot
@@ -224,8 +226,8 @@ Top-level functions only keep name resolution and hoisting simple. The language 
 
 The rule that uses only the standard library keeps the build reproducible and the attack surface small. It also means the project must write its own tooling.
 
-The CLI is not a sandbox. Isolation belongs to the host process or the browser. A future playground must use a separate process with OS limits or a WASM runtime.
+The CLI is not a sandbox. Isolation belongs to the host process or the browser. The playground runs the interpreter in browser WASM. Its local server sends static files only.
 
 ## 12. Known gaps
 
-The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has host functions and list inspection, but no function values or deep host mutation API. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo. A browser playground needs process or WASM isolation.
+The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has host functions and list inspection, but no function values or deep host mutation API. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo and builds the browser WASM playground.

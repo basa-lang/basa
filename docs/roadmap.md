@@ -56,7 +56,7 @@ User evidence can change the order. A feature that adds a security boundary, suc
 
 | Work | Reason | Notes |
 |---|---|---|
-| Web playground | Let users try Basa without installation | Must run untrusted code in a separate process with OS limits or in the browser with WASM |
+| Web playground | Let users try Basa without installation | Local browser WASM playground is in `playground/`. The server sends static files only. |
 | Formatter | Keep a consistent style | Needs a stable syntax tree and a style decision |
 | Linter | Catch common mistakes | Needs a rule set and false-positive testing |
 | Editor syntax highlighting | Make the language easier to read | A grammar file for common editors |

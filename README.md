@@ -59,6 +59,17 @@ printf '10\n4\n' | ./basa examples/02-calculator.basa
 
 On Windows PowerShell, run `basa.exe examples\02-calculator.basa` and enter the numbers interactively.
 
+## Playground
+
+The local playground runs Basa in the browser with WebAssembly:
+
+```sh
+python scripts/build_playground.py
+go run ./cmd/basa-playground
+```
+
+Open <http://127.0.0.1:8080>. The server sends static files only. It does not execute user code. See [playground/README.md](playground/README.md) for limits and details.
+
 ## Example
 
 ```basa
@@ -137,8 +148,9 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 Format, vet, and test:
 
 ```sh
-gofmt -w cmd internal pkg tests
+gofmt -w cmd internal pkg tests playground/wasm
 go vet ./...
+GOOS=js GOARCH=wasm go vet ./playground/wasm
 go test ./...
 ```
 

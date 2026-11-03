@@ -82,10 +82,12 @@ If a user request conflicts with these rules, state the conflict and ask for a d
 │   ├── embedding.md           Host integration
 │   └── decisions/             Decision records
 ├── cmd/basa/                  CLI, REPL, file handling, signals
+├── cmd/basa-playground/       Local static server for the playground
 ├── internal/                  Lexer, parser, checker, interpreter, and support
 ├── pkg/basa/                  Public in-process API
+├── playground/                Browser WASM playground
 ├── examples/                  Runnable Basa programs
-├── scripts/                   Release tag validator, docs link checker, and tests
+├── scripts/                   Release, docs, and playground build helpers
 ├── tests/                     Conformance, fuzz, and testdata
 └── .github/                   CI, release workflow, and Dependabot
 ```
@@ -154,8 +156,9 @@ The full workflow is in [docs/engineering.md](docs/engineering.md) section 4. Th
 Commands:
 
 ```sh
-gofmt -w cmd internal pkg tests
+gofmt -w cmd internal pkg tests playground/wasm
 go vet ./...
+GOOS=js GOARCH=wasm go vet ./playground/wasm
 go test ./...
 go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 go run ./cmd/basa examples/01-hello.basa

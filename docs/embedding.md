@@ -10,7 +10,7 @@ A host program can run Basa in three ways:
 
 1. Use the in-process API in `pkg/basa`.
 2. Run the `basa` binary as a subprocess.
-3. Use a future WASM build. No WASM build exists today.
+3. Use the browser WASM playground in `playground/`.
 
 The API contract is in [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md).
 
@@ -286,15 +286,16 @@ A web playground must not run untrusted programs in the server process. Run them
 
 ## 6. Browser and WASM
 
-A browser host needs a WASM build of the interpreter. The build does not exist yet. A browser host must:
+The project has a local browser playground in `playground/`. It compiles the interpreter for `js/wasm` and runs it inside the browser sandbox. The language IO adapter stays in memory. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. The deadline does not cover parsing, checking, or every large value operation. Source and output are untrusted data.
 
-- Run the interpreter inside the browser sandbox.
-- Keep the language IO adapter in memory.
-- Prevent direct host file or network access.
-- Apply a step limit and a deadline.
-- Treat the source and output as untrusted data.
+Build the assets and start the static server:
 
-The Go compiler can target `js/wasm` and `wasip1/wasm`. The project will need a separate build target, a test matrix, and a documented memory model before it ships a WASM build.
+```sh
+python scripts/build_playground.py
+go run ./cmd/basa-playground
+```
+
+The server sends static files only. It does not execute user code. The page binds to localhost by default. A browser tab can still use CPU and memory, so do not load the playground from an origin that holds sensitive data.
 
 ## 7. Related documents
 

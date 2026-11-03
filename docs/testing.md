@@ -30,6 +30,7 @@ This document explains how the project tests Basa. It covers the test levels, th
 | Race | Find data races | `go test -race ./...` | Yes, Linux CI with cgo |
 | Performance | Measure time and memory on known cases | `go test -bench=. ./pkg/basa` | No |
 | Public API | Prove the public Go API | `go test ./pkg/basa` and `FuzzPublicAPI` | Yes |
+| Playground | Prove the WASM build and static server | `go test ./cmd/basa-playground`, WASM build, manual browser run | Build and server tests yes |
 | Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Yes |
 | Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
 
@@ -157,8 +158,8 @@ The interpreter target uses bounded stdin, a writer that can fail, and a step li
 
 | Tool | Status | Command |
 |---|---|---|
-| `gofmt` | Required | `gofmt -l cmd internal pkg tests` |
-| `go vet` | Required | `go vet ./...` |
+| `gofmt` | Required | `gofmt -l cmd internal pkg tests playground/wasm` |
+| `go vet` | Required | `go vet ./...` and `GOOS=js GOARCH=wasm go vet ./playground/wasm` |
 | `govulncheck` | Required in CI | `govulncheck ./...` |
 | `staticcheck` | Planned | `staticcheck ./...` |
 | `gosec` | Planned | `gosec ./...` |
@@ -176,7 +177,7 @@ CI builds the five documented targets with `CGO_ENABLED=0`:
 - `darwin/arm64`
 - `windows/amd64`
 
-The build uses `-trimpath` and strips symbols for release archives.
+The build uses `-trimpath` and strips symbols for release archives. CI also builds `playground/wasm` for `js/wasm`.
 
 ### 3.11 Race
 
@@ -286,7 +287,7 @@ The current CI matrix:
 
 | Job | Operating systems | Go versions | Gates |
 |---|---|---|---|
-| Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. |
+| Test | Linux, Windows | 1.22.x, stable | Vet, normal tests, shuffled tests, build. On Linux stable: formatting, tag validator, five cross-builds, and the closed-pipe check. Browser wasm build and vet run on all Linux matrix entries. |
 | Vulnerability scan | Linux | stable | `govulncheck` v1.9.0 |
 | Documentation and links | Linux | stable | `markdownlint` and the relative link check |
 | Race detector | Linux | stable | `go test -race -count=1 ./...` with cgo |
@@ -315,6 +316,7 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 |---|---|---|
 | Race detector locally | cgo and a C compiler are absent on the development host | CI runs the gate on Linux |
 | Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate after the hot paths stabilize |
+| Browser UI automation | The playground is checked with a manual browser run | Add a headless browser test after CI has a stable runner |
 
 ## 7. Adding a test
 
