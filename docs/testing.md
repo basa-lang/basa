@@ -299,7 +299,7 @@ The release verification adds Go 1.27.3 and the release build gates. See [engine
 
 ## 5. Coverage
 
-The project does not enforce a coverage threshold. The last recorded run on 2026-11-02 reported 84.6 percent statement coverage for the module and 93.3 percent for `pkg/basa`. Run:
+The project does not enforce a coverage threshold. The last recorded run on 2026-11-03 reported 84.8 percent statement coverage for the module and 94.9 percent for `pkg/basa`. Run:
 
 ```sh
 go test ./... -coverpkg=./... -coverprofile=coverage.out
