@@ -8,7 +8,7 @@ This document explains how to build, change, test, review, and release Basa. It 
 - Git.
 - Python 3 for the release tag validator, release packaging, prerelease detection, and the documentation link checker.
 - Node.js for the local Markdown lint gate. CI enforcement is planned.
-- A C compiler only for an optional race detector run.
+- A C compiler for a local race detector run. CI runs the race gate.
 
 The project uses the Go standard library only. It has no package manager and no runtime dependency.
 
@@ -250,7 +250,7 @@ The current quality tools are:
 | `govulncheck` | Find known vulnerabilities in used packages | Required in CI |
 | `staticcheck` | Extended static analysis | Planned |
 | `gosec` | Go security analysis | Planned |
-| `markdownlint` and `scripts/check_docs_links.py` | Markdown structure, relative links, and anchors | Required locally for docs |
+| `markdownlint` and `scripts/check_docs_links.py` | Markdown structure, relative links, and anchors | Required in CI and locally for docs |
 | Fuzz targets | Panic and robustness tests | Required in CI |
 
 When CI installs a tool, pin its version. When a security patch is released, refresh the pin.

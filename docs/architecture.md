@@ -227,4 +227,4 @@ The CLI is not a sandbox. Isolation belongs to the host process or the browser. 
 
 ## 12. Known gaps
 
-The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has no host functions or deep value inspection. This implementation has no bytecode compiler or virtual machine, and no automated race test because the default build does not enable cgo. A browser playground needs process or WASM isolation.
+The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has no host functions or deep value inspection. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo. A browser playground needs process or WASM isolation.
