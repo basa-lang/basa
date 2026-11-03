@@ -40,7 +40,7 @@ These features are proposed. `ganti` is implemented. The rest are not. The order
 
 | Order | Feature | Reason | Main risk |
 |---|---|---|---|
-| 1 | List element replacement | A list that cannot change an element forces a full rebuild for each change. `ganti` is implemented in 1.1; direct index assignment stays out. | Changes the mutation model and the checker rules. This is decision P10. See [design.md](design.md) section 12. |
+| 1 | List element replacement | A list that cannot change an element forces a full rebuild for each change. `ganti` is implemented in 1.1. Direct index assignment stays out. | Changes the mutation model and the checker rules. This is decision P10. See [design.md](design.md) section 12. |
 | 2 | More list and string methods | Users need methods to remove, insert, sort, search, split, and join values | Method dispatch, reserved names, and return types |
 | 3 | `map` type | Key and value data is a basic need | Key equality, hash rules, and deterministic iteration order. This is decision P8. See [design.md](design.md) section 12. |
 | 4 | Records or structs | Named fields make data easier to read and inspect | Type system extension and field access rules |
@@ -50,7 +50,7 @@ These features are proposed. `ganti` is implemented. The rest are not. The order
 | 8 | Nested functions and closures | Reusable local behavior and callbacks | Environment capture and memory limits |
 | 9 | Bytecode compiler and virtual machine | Better speed and a path to a smaller runtime | Large rewrite, only after the semantics are stable |
 
-The order can change if user evidence shows a different need. A feature that adds a security boundary, such as file I/O, waits for a threat model and a security review.
+User evidence can change the order. A feature that adds a security boundary, such as file I/O, waits for a threat model and a security review.
 
 ## 5. Phase 2: tooling
 

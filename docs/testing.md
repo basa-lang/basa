@@ -8,7 +8,7 @@ This document explains how the project tests Basa. It covers the test levels, th
 - Every behavior change needs a test. Every bug fix needs a regression test.
 - A test must compare exact output, the error kind, and a stable part of the message.
 - Do not disable, weaken, or skip a failing test to make a suite green.
-- A pass is valid only when you ran the command and saw the output.
+- A pass is valid only after you ran the command and saw the output.
 - A fuzz pass is evidence against a panic. It is not proof of correctness.
 - A coverage number is a signal, not a completion gate.
 
@@ -32,6 +32,20 @@ This document explains how the project tests Basa. It covers the test levels, th
 | Public API | Prove the public Go API | `go test ./pkg/basa` and `FuzzPublicAPI` | Yes |
 | Documentation | Examine Markdown structure and links | `markdownlint` and `scripts/check_docs_links.py` | Yes |
 | Release verification | Prove the tag, artifacts, and metadata | `release.yml` | On a tag |
+
+### 2.1 Where test files live
+
+A Go test file ends in `_test.go`. The `go build` command ignores these files. Only `go test` runs them. They are not part of the binary, the release archives, or the public package API.
+
+In Go, a name that starts with a capital letter is exported. A name that starts with a lowercase letter is unexported. Code in another package can use only exported names.
+
+The package clause sets which names a test file can use. A file with `package basa` can use unexported names. A file with `package basa_test` uses only exported names. The file name does not set this. The `pkg/basa` directory has both kinds of file.
+
+If a test needs unexported names, put it in the package directory. Most unit, regression, and white-box tests do this. A white-box test reads internal state. For example, `internal/interpreter/interpreter_test.go` tests the unexported rune cache.
+
+If a test checks behavior across packages through exported names, put it in `tests/`. The conformance suite and the fuzz targets are there. The `tests/` package can import the `internal/` packages because both are in the same module. It still cannot use unexported names.
+
+Moving a white-box test to `tests/` requires exporting its names in the source code. This layout is the Go convention, and it keeps internal names private.
 
 ## 3. Level details
 
@@ -228,7 +242,7 @@ go test -run=^$ -bench=. -benchmem ./pkg/basa
 go test ./pkg/basa -run=^$ -fuzz='^FuzzPublicAPI$' -fuzztime=10s
 ```
 
-The package does not verify the race safety of an `Engine`, because an `Engine` is documented as not safe for concurrent use. A `Program` is safe to reuse across engines.
+The package does not test the race safety of an `Engine`, because an `Engine` is documented as not safe for concurrent use. A `Program` is safe to reuse across engines.
 
 ### 3.14 Documentation
 
@@ -300,7 +314,7 @@ Coverage must not replace a behavior test. A high number can hide an untested er
 |---|---|---|
 | Race detector locally | cgo and a C compiler are absent on the development host | CI runs the gate on Linux |
 | Public API depth | The first API slice has no host functions or deep value inspection | Add them in a later slice |
-| Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate when the hot paths are stable |
+| Automated performance gate | Benchmarks exist, but no threshold gate | Add a benchmark gate after the hot paths stabilize |
 
 ## 7. Adding a test
 

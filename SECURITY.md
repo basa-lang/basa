@@ -52,14 +52,14 @@ A fatal Go runtime failure, including out-of-memory termination, is outside inte
 
 CI tests Go 1.22 and the current stable toolchain on Linux and Windows. It runs the shuffled suites and cross-builds the documented targets. It tests closed-pipe behavior, runs pinned `govulncheck` version 1.9.0, and fuzzes the front end, interpreter, ranges, diagnostics, and public API. The project pins actions to commit SHAs, CI jobs use read-only token permissions, and Dependabot tracks updates.
 
-Tagged releases use a read-only verify matrix and a build job. The build job has read-only permission for contents and OIDC and attestation permissions. The build uses pinned Go 1.27.3 and packages every documented target with the license. It records build metadata and checksums. A separate publish job receives `contents: write` only to publish through the GitHub CLI.
+Tagged releases use a read-only validation matrix and a build job. The build job has read-only permission for contents and OIDC and attestation permissions. The build uses pinned Go 1.27.3 and packages every documented target with the license. It records build metadata and checksums. A separate publish job receives `contents: write` only to publish through the GitHub CLI.
 
 Checksums are integrity checks. Authenticity comes from the attestation and the repository release page.
 
 ## Out of scope
 
 - A vulnerability in the Go toolchain or the operating system.
-- A denial of service caused by an intentionally expensive user program when the owner runs the CLI directly.
+- A denial of service from an intentionally expensive user program that the owner runs through the CLI directly.
 - A path that the user supplies deliberately. The CLI reads exactly the requested path and is not a sandbox.
 
 ## Related documents

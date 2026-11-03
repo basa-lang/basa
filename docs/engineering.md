@@ -91,7 +91,7 @@ The project uses three long-lived branches and temporary work branches. Set `dev
 | Branch | Role | Rules |
 |---|---|---|
 | `main` | Stable, production-ready code | A change reaches `main` only from `staging` after full verification, or from a `hotfix/*` branch. The project creates stable release tags here. |
-| `staging` | Release candidate | Receives merges from `dev` when a release is near. Runs the full and release verification. The project creates release candidate tags here. A change reaches `main` from here. |
+| `staging` | Release candidate | Receives merges from `dev` near a release. Runs the full and release verification. The project creates release candidate tags here. A change reaches `main` from here. |
 | `dev` | Integration branch | Default target for feature, fix, documentation, and test branches. Holds the work for the next release. |
 
 Temporary branches:
@@ -200,12 +200,12 @@ Release checklist:
 5. Merge `staging` into `main`.
 6. Tag the stable release on `main`.
 7. Push the tag and watch the release workflow.
-8. Make sure that each archive matches `SHA256SUMS` and that each attestation verifies.
+8. Make sure that each archive matches `SHA256SUMS` and that each attestation is valid.
 9. Merge `main` back into `staging` and `dev`.
 
 The `.github/workflows/release.yml` workflow has three parts:
 
-1. Validation. A read-only matrix runs vetting and normal and shuffled tests on Go 1.22, Go 1.27.3, and the current stable toolchain across Linux and Windows. Formatting, fuzzing, and the SIGPIPE test run on Linux with the stable toolchain. The pinned build job validates the tag. `govulncheck` runs on the stable and pinned toolchains.
+1. Validation. A read-only matrix runs vetting and normal and shuffled tests on Go 1.22, Go 1.27.3, and the current stable toolchain across Linux and Windows. Formatting, fuzzing, and the SIGPIPE test run on Linux with the stable toolchain. The pinned build job checks the tag. `govulncheck` runs on the stable and pinned toolchains.
 2. Build. A job with read-only contents plus OIDC and attestation permissions uses pinned Go 1.27.3. It builds `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, and `windows/amd64`. It injects the version and runs a version smoke test. It packages each target with `LICENSE`, `README.md`, and `examples/`. It writes `BUILDINFO.txt` and `SHA256SUMS`, then creates build provenance attestations.
 3. Publish. A separate job receives `contents: write`. It makes sure that the tag, the HEAD commit, the workflow commit, and the remote tag match. It makes sure that each file matches `SHA256SUMS`. Then it creates a draft release, uploads the assets, and publishes the release. If a release already exists, the job makes it a draft first.
 
@@ -235,7 +235,7 @@ On Windows PowerShell, run `Get-FileHash .\basa-windows-amd64.zip -Algorithm SHA
 
 The release workflow pins Go 1.27.3. When a security patch is released, update the pin.
 
-First make sure that the archive matches `SHA256SUMS` and that the attestation verifies. macOS release binaries are not notarized, so Gatekeeper can require a right-click Open or removal of the quarantine attribute.
+First make sure that the archive matches `SHA256SUMS` and that the attestation is valid. macOS release binaries are not notarized, so Gatekeeper can require a right-click Open or removal of the quarantine attribute.
 
 ## 9. Dependencies and tools
 
@@ -251,7 +251,7 @@ The current quality tools are:
 | `staticcheck` | Extended static analysis | Planned |
 | `gosec` | Go security analysis | Planned |
 | `markdownlint` and `scripts/check_docs_links.py` | Markdown structure, relative links, and anchors | Required in CI and locally for docs |
-| Fuzz targets | Panic and robustness tests | Required in CI |
+| Fuzz targets | Panic and resource-limit tests | Required in CI |
 
 When CI installs a tool, pin its version. When a security patch is released, refresh the pin.
 
@@ -273,7 +273,7 @@ The documentation rules are in [AGENTS.md](../AGENTS.md) section 15 and [docs/RE
 
 ## 12. Review and security gates
 
-Code review is mandatory for a nontrivial change. Security review is mandatory when a change touches a sensitive area. The areas are input, parsing, error formatting, stdin, the REPL, file paths, resource limits, allocation, and recursion. They also include ranges, build, release, dependency, secret handling, and documentation that can carry prompt injection (instructions hidden in data). [AGENTS.md](../AGENTS.md) section 12 gives the full policy.
+Code review is mandatory for a nontrivial change. Security review is mandatory for a change that touches a sensitive area. The areas are input, parsing, error formatting, stdin, the REPL, file paths, resource limits, allocation, and recursion. They also include ranges, build, release, dependency, secret handling, and documentation that can carry prompt injection (instructions hidden in data). [AGENTS.md](../AGENTS.md) section 12 gives the full policy.
 
 Review execution requires explicit user permission. Ask first. Do not run a review tool automatically, and do not claim that a review happened without permission.
 
@@ -295,7 +295,7 @@ The finding format and the blocking rule are in [AGENTS.md](../AGENTS.md) sectio
 | `Literal bilangan bulat ... melebihi batas aman` | Use an integer up to 9007199254740991, or a fractional or exponent form for a large approximate value. |
 | `Keluaran tidak dapat ditulis` | The stdout destination rejected the write. Make sure that disk space, write permission, and the pipeline consumer are correct. On Unix, SIGPIPE is ignored so a closed pipe reaches this message. |
 | A REPL line behaves differently from a file | The REPL is line-oriented. Use a file for a multi-line expression whose later line starts with an operator. Only an open bracket or brace continues automatically. |
-| A Windows named pipe or Unix FIFO is rejected | This rejection is intentional. The message can be `bukan berkas biasa` when a handle can be inspected, or `tidak dapat dibaca` or `tidak ditemukan` when a Windows pipe path fails during stat or open. All are exit-2 usage errors. |
+| A Windows named pipe or Unix FIFO is rejected | This rejection is intentional. If a handle can be inspected, the message is `bukan berkas biasa`. If a Windows pipe path fails during stat or open, the message is `tidak dapat dibaca` or `tidak ditemukan`. All are exit-2 usage errors. |
 | A display or error text change makes a test fail | When the change is intentional and approved, update the conformance expectation. |
 
 ## 14. Reporting

@@ -98,9 +98,9 @@ Documentation can use `print`. The Indonesian identity remains visible through `
 - String interpolation inserts a variable value into a string with `{name}`. Section 7.12 gives the rules.
 - Basa has one number type, `number`. There is no `int` and no `float`. This rule removes a common class of errors.
 - Type annotations are optional. Examples use them where they help.
-- A variable must have a value when you declare it. `null` is an explicit value with its own type. It is not a default value for an uninitialized variable.
+- A declaration must include a value. `null` is an explicit value with its own type. It is not a default value for an uninitialized variable.
 - You can declare a function only at the top level. A function without `kembalikan` is a procedure. Using the result of a procedure is a runtime error.
-- `global name` is valid only inside a function. It must come before the first assignment to that name. It is required only when the function changes a variable from an outer scope.
+- `global name` is valid only inside a function. It must come before the first assignment to that name. It is required only for a function that changes an outer variable.
 - `=` inside a `jika` or `selagi` condition is a syntax error. The suggestion is `==`.
 - A `jika` or `selagi` condition must have type `boolean`.
 - An identifier can use any Unicode letter. It cannot use a reserved name.
@@ -112,7 +112,7 @@ All errors use formal Indonesian that follows EYD (the current spelling standard
 A program error with a source location has five required components:
 
 1. Formal Indonesian according to EYD, with an Indonesian error category.
-2. The location: file, line, and column when available.
+2. The location: file, line, and column, where present.
 3. The source line with the error.
 4. A complete statement of what is wrong. It names the variable, value, or word and the actual condition.
 5. A concrete repair suggestion.
@@ -161,7 +161,7 @@ Basa allows shadowing. An inner block can declare a name that exists in an outer
 
 A duplicate declaration in the same scope is an error. The suggestion is to use assignment `x = ...`.
 
-In a REPL session or a stateful `pkg/basa` engine session, a later `simpan` can replace an earlier global, and a later `fungsi` can replace an earlier function. A file run through `basa file.basa` still reports a duplicate declaration.
+In a REPL session or a stateful `pkg/basa` engine session, a later `simpan` can replace an earlier global. A later `fungsi` can replace an earlier function. A file run through `basa file.basa` still reports a duplicate declaration.
 
 The interpreter registers all top-level `fungsi` declarations before execution. A function can be called before its definition line. Mutual recursion works.
 
@@ -217,7 +217,7 @@ tampilkan(a)        // [1, 2]
 
 `dan`, `atau`, and `tidak` accept only booleans and produce booleans.
 
-Short-circuit means that the right side does not run. `dan` and `atau` must short-circuit. `dan` stops when the left side is false. `atau` stops when the left side is true.
+Short-circuit means that the right side does not run. `dan` and `atau` must short-circuit. `dan` stops after a false left side. `atau` stops after a true left side.
 
 ```basa
 simpan nama = "Bray"
@@ -236,7 +236,7 @@ jika nama {                  // Error: the condition must be boolean
 - `==` and `!=` never fail because of different types. Values of different types produce `salah` for `==` and `benar` for `!=`. Basa has no implicit conversion.
 - `<`, `>`, `<=`, and `>=` accept number with number or string with string. String order compares character values. A mix of types, a list, or a boolean is an error.
 - `+`, `-`, `*`, `/`, and `%` accept numbers. `+` also accepts string with string. Arithmetic on booleans, or on strings with an operator other than `+`, is an error.
-- The checker rejects the operation when one operand is statically null, a list, or a boolean. The other operand can have no known type. The checker defers the decision only when the known side is a number or a string and the other side can still match.
+- If one operand is statically null, a list, or a boolean, the checker rejects the operation. The other operand can have no known type. Only a known number or string side defers the decision. The other side must still be able to match.
 - Division or modulo by zero is a runtime error. Modulo follows Python: the result takes the sign of the divisor. The rule also applies to fractional and large operands.
 - Booleans are not numbers. `benar == 1` is `salah`. `benar + 1` is an error.
 - If the checker can determine the value type, it enforces a written type annotation. `simpan umur: number = "x"` is an error. If the argument's static type is known, it enforces a parameter annotation at the call. The interpreter enforces the rest at runtime. Version 1.1 has no return-type annotation.
@@ -251,11 +251,11 @@ jika nama {                  // Error: the condition must be boolean
 
 `1..5` is an expression that produces the inclusive list `[1, 2, 3, 4, 5]`. Both endpoints must be integers.
 
-A lazy range produces each value when the loop needs it. A `pengulangan` over a range runs lazily and does not build a list. The interpreter limits a range used as a list value to 1,000,000 elements. It limits a lazy range to 10,000,000 elements.
+A lazy range produces each value on demand. A `pengulangan` over a range runs lazily and does not build a list. The interpreter limits a range used as a list value to 1,000,000 elements. It limits a lazy range to 10,000,000 elements.
 
 A descending range such as `5..1` produces an empty list. It is not an error and not a descending sequence. A descending endpoint does not need conversion to an integer, so `1e16..1` is still empty.
 
-A one-element range such as `1e16..1e16` is valid. It produces one number when the value is integral and fits in int64 (a 64-bit signed integer). Two distinct ascending endpoints must be safe integers (up to 2^53-1) so each increment is exact.
+A one-element range such as `1e16..1e16` is valid. If the value is integral and fits in int64 (a 64-bit signed integer), it produces one number. Two distinct ascending endpoints must be safe integers (up to 2^53-1) so each increment is exact.
 
 Version 1.1 has no step. For a step of two, use `selagi` or filter with `%`.
 
@@ -287,7 +287,7 @@ The CLI makes sure that the file handle that it opened is a regular file, not on
 
 `tanya` at end of input (EOF) is a runtime error, not an empty string.
 
-Recursion beyond 1000 calls is a runtime error with a friendly message. Depth 1000 is a hard ceiling. The effective depth can be lower when nested blocks or expressions use the shared budget of 10,000.
+Recursion beyond 1000 calls is a runtime error with a friendly message. Depth 1000 is a hard ceiling. Nested blocks or expressions that use the shared budget of 10,000 can lower the effective depth.
 
 `kembalikan` outside a function, and `lanjut` or `berhenti` outside a loop, are semantic errors before execution.
 
@@ -325,7 +325,7 @@ Boolean display is `benar` and `salah`. Null displays as `null`.
 
 List display is `[1, 2, 3]`. Strings inside the list are quoted. Nested lists display recursively. List expansion is limited to 1,000,000 runes (Unicode code points). If the output is cut, the suffix `...` is added.
 
-Inside a list, the display escapes `\\`, `\"`, a newline, a tab, and a carriage return. It renders another control, format, line-separator, or paragraph-separator character as `\xNN` when the code point is at most 0xFF. It uses `\uNNNN` with at least four hex digits for a larger code point. These display escapes are not all valid source escapes. Source syntax accepts only `\n`, `\t`, `\\`, and `\"`.
+Inside a list, the display escapes `\\`, `\"`, a newline, a tab, and a carriage return. A code point at most 0xFF renders as `\xNN`. A larger control, format, line-separator, or paragraph-separator character uses `\uNNNN` with at least four hex digits. These display escapes are not all valid source escapes. Source syntax accepts only `\n`, `\t`, `\\`, and `\"`.
 
 `teks(x)` and `{}` interpolation use the same display format as `tampilkan`.
 
@@ -446,7 +446,7 @@ The index for `ganti` must be an integer from 0 to the last index. A negative in
 
 Basa evaluates method arguments from left to right before it checks the index. If the value expression changes the list, the check uses the new length. A value expression that appends an element can therefore make a previously out-of-range index valid.
 
-`nilai.tambah(x)` rejects `x` when `x` is the same list. It also rejects `x` when `x` already contains the list anywhere inside it, because that operation can create a cycle. `nilai.ganti(i, x)` applies the same rule. Both report a runtime error and suggest `salin`.
+A self-referential `x` is rejected by `nilai.tambah(x)`. It also rejects a list that already contains the receiver anywhere inside it, because that operation can create a cycle. `nilai.ganti(i, x)` applies the same rule. Both report a runtime error and suggest `salin`.
 
 Basa still has no `daftar[i] = x` assignment. Use `ganti` to replace one element.
 
@@ -497,7 +497,7 @@ The limits use MiB (mebibytes). One MiB is 1,048,576 bytes. The limits are secur
 | REPL line content | 1 MiB | A longer line is rejected. The trailing LF or CRLF terminator does not count. |
 | REPL buffer content | 1 MiB | A larger pending submission is rejected. The trailing LF or CRLF terminator does not count. |
 | REPL entry | 10,000 logical lines | A larger entry is rejected. |
-| REPL session work | 5,000,000 symbol units | Each balanced submission charges the current symbol table. The session stops with exit code 1 when the total is exceeded. |
+| REPL session work | 5,000,000 symbol units | Each balanced submission charges the current symbol table. A total above the limit stops the session with exit code 1. |
 | `tanya` input | 1 MiB | A longer input line is a runtime error. |
 | Safe integer | 2^53-1 | Integer literals and integer-shaped conversions above this value are errors. So are range endpoints and integral `+`, `-`, and `*` results, with the range exceptions in section 7.5. Fractional and exponent forms can be larger. |
 | Diagnostic source retention | 8 MiB or 10,000 entries | Older REPL sources can be dropped. The absolute line number remains. |
@@ -545,7 +545,7 @@ The language specification has its own version, currently 1.1.
 
 An additive language feature can appear in a minor release. Removing behavior, changing semantics, or breaking an existing program requires a major specification version and an explicit decision record.
 
-A change to a limit is a semantic change when a valid program can observe it.
+If a valid program can observe a limit change, the change is semantic.
 
 The public Go API is in `pkg/basa` on the development branch. It is experimental until implementation version 1.0. See [embedding.md](embedding.md).
 
@@ -585,7 +585,7 @@ Version 1.0 is frozen and was never released. Version 1.1 adds `ganti` without c
 | 2026-10-31 | A failed stdout write is a runtime error with exit code 1. | Clarification |
 | 2026-10-31 | Integer literals and integer-shaped conversions above 2^53-1 are errors, not rounded values. | Clarification |
 | 2026-10-31 | Modulo follows Python for fractional and large operands. | Clarification |
-| 2026-10-31 | A statically known null, list, or boolean operand is rejected even when the other operand has no known type. | Clarification |
+| 2026-10-31 | A statically known null, list, or boolean operand is rejected regardless of the other operand's type. | Clarification |
 | 2026-10-31 | A descending range is empty. A one-element range above 2^53-1 is valid. Distinct ascending endpoints must be safe integers. | Clarification |
 | 2026-11-01 | Integral `+`, `-`, and `*` results above 2^53-1 are runtime errors. | Clarification of the safe-integer rule |
 | 2026-11-01 | The internal `SetDeadline` is not a public method. The public API exposes the same control through `Config.Deadline`. | Additive host control |
