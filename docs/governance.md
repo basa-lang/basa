@@ -115,7 +115,7 @@ A normal change reaches `dev` by pull request. A hotfix starts from `main`, then
 Release rules:
 
 - A feature freeze starts before a release candidate. Only fixes, documentation, and release work continue.
-- A release candidate must pass the normal and shuffled test suites, fuzz targets, security checks, cross-builds, and documentation checks. See [testing.md](testing.md).
+- A release candidate must pass the normal and shuffled test suites, fuzz targets, security checks, cross-builds, and documentation checks. The CI documentation job for the tagged commit must pass. See [testing.md](testing.md).
 - After implementation version 1.0, a valid program keeps its behavior across minor releases. Before 1.0, a breaking change needs a decision record and a migration note. Removing behavior or changing semantics after 1.0 requires a major language version and a decision record.
 - A deprecated feature has a public notice, a replacement, and a migration note. Removal happens only in a major version.
 - A release must have a changelog, checksums, a supported-version note, and a security note.

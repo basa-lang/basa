@@ -130,7 +130,7 @@ These rules are part of the language design. Do not change a language rule witho
 - A pasted multi-line expression whose later line starts with an operator must run from a file. A function header's `{` must be on the header line.
 - Diagnostics use session-absolute lines. The REPL caps source retention for diagnostics at 8 MiB or 10,000 entries. An older definition can lose its source excerpt but keeps the absolute line number.
 - The CLI makes sure that the opened file handle is a regular file. It rejects directories, devices, FIFOs, and Windows named pipes without reading them. Recovered panics use sanitized messages without panic values or stack traces.
-- `SetStepLimit`, `SetDeadline`, and the engine state budget are available to in-process hosts through `pkg/basa`. The CLI leaves all three unset. The public API is experimental until implementation version 1.0.
+- `Config.StepLimit`, `Config.Deadline`, and `Config.StateLimit` are available to in-process hosts through `pkg/basa`. The CLI leaves all three unset. The public API is experimental until implementation version 1.0.
 - The step limit, deadline, and state budget do not replace process or WASM isolation.
 
 ## 7. Architecture summary

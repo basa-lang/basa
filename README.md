@@ -8,7 +8,7 @@ Status: early development, version 0.1.0. The language specification is at versi
 
 Basa is a bridge language. It helps a new programmer read code in their own language, then move to a mature language with the technical vocabulary already in hand.
 
-- Indonesian control flow and built-ins: `simpan`, `jika`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`, `tampilkan`.
+- Indonesian control flow and built-ins: `simpan`, `jika`, `pengulangan`, `selagi`, `fungsi`, `kembalikan`. Output uses `print` (`tampilkan` is the Indonesian alias).
 - English type names: `number`, `string`, `boolean`, `list`.
 - Standard C-family arithmetic and comparison symbols: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `>`, `<=`, `>=`.
 - Standard grouping symbols: `{`, `}`, `[`, `]`.
@@ -101,7 +101,7 @@ Jumlah nilai: 4
 Faktorial 5: 120
 ```
 
-The language has variables, assignment, conditionals, loops, functions, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and interpolation. The built-ins are `tampilkan` (`print`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
+The language has variables, assignment, conditionals, loops, functions, `kembalikan`, `global`, `lanjut`, `berhenti`, `null`, lists, ranges, and interpolation. The built-ins are `print` (`tampilkan`), `tanya`, `tanyaAngka`, `panjang`, `angka`, `teks`, and `salin`. The list methods are `tambah` and `ganti`.
 
 ## Command line
 
@@ -116,7 +116,7 @@ basa --bantuan, -h   print usage
 
 Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error. A REPL limit error exits 1. [docs/design.md](docs/design.md) section 7.6 gives the full error and exit rules.
 
-## What version 1.1 does not include
+## What language specification 1.1 does not include yet
 
 - No assignment to a list index. Use `nilai.ganti(i, x)` to replace one element.
 - No `map`, classes, or user-defined methods.
@@ -131,6 +131,8 @@ Exit codes are 0 for success, 1 for a program error, and 2 for a CLI usage error
 | File | Purpose |
 |---|---|
 | [docs/README.md](docs/README.md) | Documentation index and reading paths |
+| [docs/charter.md](docs/charter.md) | Purpose, priority order, and feature gates |
+| [docs/governance.md](docs/governance.md) | Roles, proposals, release policy, and security response |
 | [docs/design.md](docs/design.md) | Language design, semantics, error standard, and limits |
 | [docs/grammar.ebnf](docs/grammar.ebnf) | Normative production syntax |
 | [docs/architecture.md](docs/architecture.md) | Pipeline, packages, and limit enforcement |

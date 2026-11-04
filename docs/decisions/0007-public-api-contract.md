@@ -27,6 +27,8 @@ type Config struct {
 }
 ```
 
+This record is extended by [0009](0009-host-functions.md). `Config.HostFunctions` is defined there.
+
 - A nil `Stdin` is an empty input stream.
 - A nil `Stdout` discards program output.
 - A positive `StepLimit` bounds statements, loop iterations, and `tanyaAngka` retries per run. Zero means unlimited. A negative value is invalid.
@@ -77,6 +79,8 @@ type Result struct {
 - `AsBool() (bool, bool)`
 - `AsList() ([]Value, bool)`
 - `Equal(other Value) bool`
+
+This record is extended by [0009](0009-host-functions.md). `Value.Index`, `Value.ListLength`, and the value constructors are defined there.
 
 `AsList` returns a new slice of top-level elements. It is not a deep copy. A `Value` is a view of engine state, not an isolated snapshot.
 

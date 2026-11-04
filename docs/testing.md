@@ -52,7 +52,7 @@ Moving a white-box test to `tests/` requires exporting its names in the source c
 
 ### 3.1 Smoke
 
-The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects the release version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job is planned for the testing milestone.
+The release workflow builds `linux/amd64` and runs `--versi` and `examples/01-hello.basa`. It injects the release version before `--versi` to prove that the linker flag works. It does not run a separate smoke job for `--bantuan` or the REPL. The Go tests run the CLI in process. The Linux SIGPIPE check builds and runs a binary. A separate smoke job for `--bantuan` and the REPL is not implemented.
 
 ### 3.2 Syntax and grammar
 

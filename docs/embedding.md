@@ -12,7 +12,7 @@ A host program can run Basa in three ways:
 2. Run the `basa` binary as a subprocess.
 3. Use the browser WASM playground in `playground/`.
 
-The API contract is in [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md).
+The API contract is in [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md). Host functions and value construction are in [decisions/0009-host-functions.md](decisions/0009-host-functions.md).
 
 ## 2. In-process Go API
 
@@ -286,7 +286,7 @@ A web playground must not run untrusted programs in the server process. Run them
 
 ## 6. Browser and WASM
 
-The project has a local browser playground in `playground/`. It compiles the interpreter for `js/wasm` and runs it inside the browser sandbox. The language IO adapter stays in memory. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. The deadline does not cover parsing, checking, or every large value operation. Source and output are untrusted data.
+The project has a local browser playground in `playground/`. It compiles the interpreter for `js/wasm` and runs it inside the browser sandbox. The language IO adapter stays in memory. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap plus one newline byte. The deadline does not cover parsing, checking, or every large value operation. Source and output are untrusted data.
 
 Build the assets and start the static server:
 

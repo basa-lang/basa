@@ -49,8 +49,10 @@ Type `keluar` or `exit` to leave the REPL.
 | Path | Contents |
 |---|---|
 | `cmd/basa/` | CLI, REPL, file handling, signals, and exit codes |
+| `cmd/basa-playground/` | Local static server for the browser playground |
 | `internal/` | Lexer, parser, checker, interpreter, AST, values, errors, and built-ins |
 | `pkg/basa/` | Public in-process API, tests, benchmarks, and fuzz target |
+| `playground/` | Browser WASM playground and build assets |
 | `examples/` | Runnable Basa programs |
 | `tests/` | Conformance and fuzz tests, and testdata |
 | `scripts/` | Release tag validator, docs link checker, and tests |

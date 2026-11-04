@@ -19,9 +19,9 @@ The build script writes `playground/basa.wasm` and copies `wasm_exec.js` from th
 
 ## Limits
 
-A playground run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. The deadline does not cover parsing, checking, blocking host I/O, or every large value operation. The browser tab can still use memory for large values. The page has no network access from the interpreter. It is a local demonstration, not a sandbox for hostile code.
+A playground run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap plus one newline byte. The deadline does not cover parsing, checking, blocking host I/O, or every large value operation. The browser tab can still use memory for large values. The page has no network access from the interpreter. It is a local demonstration, not a sandbox for hostile code.
 
-The server binds to loopback by default. It serves only five fixed assets and checks the Host header on a loopback bind. It rejects non-regular files and methods other than GET and HEAD.
+The server binds to loopback by default. It serves four files through five allowlisted paths and checks the Host header on a loopback bind. It rejects non-regular files and methods other than GET and HEAD.
 
 ## Files
 
