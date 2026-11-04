@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The current development line is 0.1.x. The project has no public release yet. Reports apply to the current `main` and `dev` branches. The public Go API is on `dev` and is experimental. After the first release, security fixes apply to the latest release.
+The current development line is 0.1.x. The project has no public release yet. Reports apply to the current `main` and `dev` branches. The public Go API is on `dev` and is experimental. After the first public release, security fixes apply to the latest stable release.
 
 ## Reporting a vulnerability
 
@@ -13,7 +13,7 @@ Do not open a public issue for a security problem. Use the private security advi
 - The observed behavior and the expected behavior.
 - The platform details.
 
-Maintainers will acknowledge the report, investigate it, and coordinate disclosure. Do not publish details before a fix or a mitigation is available.
+Maintainers will acknowledge the report, investigate it, and coordinate disclosure. The project owner acts as security responder during bootstrap. Do not publish details before a fix or a mitigation is available.
 
 ## Scope
 

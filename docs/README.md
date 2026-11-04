@@ -1,12 +1,14 @@
 # Basa documentation
 
-This directory is the knowledge base for Basa. It explains the language, the implementation, the engineering process, and the security model. Each file has one purpose. The root files hold project identity and policy, and this directory holds the details.
+This directory is the knowledge base for Basa. It explains the language, the implementation, the engineering process, the security model, and governance. Each file has one purpose. The root files hold project identity. This directory holds policy details and the rest of the knowledge base.
 
 ## Reading paths
 
 | Goal | Start here |
 |---|---|
 | Start as a beginner | [../README.md](../README.md) quick start, [../examples/](../examples), then [design.md](design.md) sections 3 to 7 |
+| Understand why Basa exists | [charter.md](charter.md) |
+| Understand decisions and roles | [governance.md](governance.md) |
 | Learn the language | [design.md](design.md), then [grammar.ebnf](grammar.ebnf) |
 | Contribute | [engineering.md](engineering.md) sections 1 to 5, [architecture.md](architecture.md), [testing.md](testing.md), and [../AGENTS.md](../AGENTS.md) |
 | Understand the code | [architecture.md](architecture.md) |
@@ -21,6 +23,8 @@ This directory is the knowledge base for Basa. It explains the language, the imp
 
 | File | Purpose | Audience |
 |---|---|---|
+| [charter.md](charter.md) | Purpose, users, identity, success metrics, non-goals, and priority order | Users, contributors, and maintainers |
+| [governance.md](governance.md) | Roles, proposals, feature budget, releases, support, security response, and amendments | Maintainers and contributors |
 | [design.md](design.md) | Language semantics, syntax rules, error standard, limits, and deferred decisions | Language users and implementers |
 | [grammar.ebnf](grammar.ebnf) | Normative production syntax in EBNF (Extended Backus-Naur Form) | Parser implementers and reviewers |
 | [architecture.md](architecture.md) | Pipeline, package map, data flow, and enforcement points | Maintainers and reviewers |
@@ -50,6 +54,6 @@ The documentation rules are in [../AGENTS.md](../AGENTS.md) section 15. This ind
 
 ## Status
 
-The implementation is version 0.1.0. The language specification is version 1.1 and has no public release yet. The public Go API is available on the development branch in `pkg/basa` and is experimental. See [../README.md](../README.md) for the public status and [embedding.md](embedding.md) for integration.
+The implementation is version 0.1.0. The language specification is version 1.1 and has no public release yet. The charter and governance are approved. The public Go API is available on the development branch in `pkg/basa` and is experimental. See [../README.md](../README.md) for the public status and [embedding.md](embedding.md) for integration.
 
 Do not run untrusted programs in a host process. The language is not a sandbox. See [../SECURITY.md](../SECURITY.md) for the security policy.
