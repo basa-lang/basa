@@ -224,7 +224,7 @@ A performance claim in a document must name the command, the input, and the obse
 
 ### 3.13 Public API
 
-The public Go API is available on the development branch in `pkg/basa`. Most tests live in an external package, `basa_test`. Internal tests cover unexported cache, IO, and state helpers. The tests cover:
+The public Go API is available on the `dev` branch in `pkg/basa`. Most tests live in an external package, `basa_test`. Internal tests cover unexported cache, IO, and state helpers. The tests cover:
 
 - `Compile`, `Run`, `Engine.Run`, and `Engine.RunSource`.
 - State across runs, global and function replacement, parameter type checks, and type changes.

@@ -9,7 +9,7 @@
 
 A Go host needs to compile and run Basa programs in process. The packages under `internal/` are private, so the host cannot import them. The CLI as a subprocess works, but it adds process startup, file handling, and stream copying. The API must expose the interpreter without exposing internal packages, and it must keep safety controls available to the host.
 
-The API is experimental until implementation version 1.0. A later version can add host functions, map values, and deeper value inspection without breaking this contract.
+The API is experimental until implementation version 1.0. Host functions and value construction are documented in [0009](0009-host-functions.md). Map values remain later work.
 
 ## Decision
 
@@ -142,7 +142,7 @@ The deadline is cooperative. It does not cover parsing, checking, blocking host 
 
 The host can compile once and run many times. A stateful engine supports a REPL or a session. A stateless helper keeps one-shot calls short. The opaque `Value` allows map and record values in a later version without breaking the API.
 
-The API has external tests, benchmarks, fuzz coverage, and documentation on the development branch. Host functions and deeper value inspection are later work.
+The API has external tests, benchmarks, fuzz coverage, and documentation on the `dev` branch. Host functions and value construction are documented in [0009](0009-host-functions.md).
 
 ## Links
 

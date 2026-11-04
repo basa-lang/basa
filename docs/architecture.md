@@ -12,7 +12,7 @@ The implementation follows these constraints:
 - The language has no network access and cannot read or write files. See [../SECURITY.md](../SECURITY.md) for the boundary.
 - The interpreter is single-threaded and starts no goroutines.
 - Each interpreter instance owns its own global scope. There is no shared mutable state between instances.
-- Packages under `internal/` are private to this module. The public Go API lives in `pkg/basa` on the development branch.
+- Packages under `internal/` are private to this module. The public Go API lives in `pkg/basa` on the `dev` branch.
 
 ## 2. Pipeline
 
@@ -169,7 +169,7 @@ The language has no clock, random source, network, or file input. A program that
 
 ## 9. Public API
 
-The public API is `pkg/basa` on the development branch. It is experimental until implementation version 1.0 and is not part of a published release yet. See [embedding.md](embedding.md) and [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md).
+The public API is `pkg/basa` on the `dev` branch. It is experimental until implementation version 1.0 and is not part of a published release yet. See [embedding.md](embedding.md) and [decisions/0007-public-api-contract.md](decisions/0007-public-api-contract.md).
 
 The API provides:
 
@@ -230,4 +230,4 @@ The CLI is not a sandbox. Isolation belongs to the host process or the browser. 
 
 ## 12. Known gaps
 
-The language gaps are in [design.md](design.md) section 11. The public API is on the development branch and is not in a published release yet. It has host functions and list inspection, but no function values or deep host mutation API. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo and builds the browser WASM playground.
+The language gaps are in [design.md](design.md) section 11. The public API is on the `dev` branch and is not in a published release yet. It has host functions and list inspection, but no function values or deep host mutation API. This implementation has no bytecode compiler or virtual machine. CI runs the race detector on Linux with cgo and builds the browser WASM playground.

@@ -4,7 +4,7 @@ This document explains how a host program (the program that embeds Basa) can run
 
 ## 1. Status
 
-The public Go API is available on the development branch in `pkg/basa`. It is experimental until implementation version 1.0. It is not part of a published release yet.
+The public Go API is available on the `dev` branch in `pkg/basa`. It is experimental until implementation version 1.0. It is not part of a published release yet.
 
 A host program can run Basa in three ways:
 

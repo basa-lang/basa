@@ -2,7 +2,7 @@
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. This repository contains the reference implementation (the implementation that defines expected behavior): a tree-walking interpreter (it runs the syntax tree directly) written in Go. The project includes a command-line interface (CLI) and a REPL (read-eval-print loop). It also includes a conformance test suite (tests that compare the implementation with the specification).
 
-Status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. The Go implementation is the reference for behavior. The public Go API is available on the development branch in `pkg/basa`. It is experimental and not part of a published release yet.
+Status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. The Go implementation is the reference for behavior. The public Go API is available on the `dev` branch in `pkg/basa`. It is experimental and not part of a published release yet. The charter and governance are approved. Project policy is in [docs/charter.md](docs/charter.md) and [docs/governance.md](docs/governance.md).
 
 ## Why Basa
 
@@ -168,7 +168,7 @@ go build -trimpath -ldflags="-s -w" -o dist/basa ./cmd/basa
 
 The language has no network access and no file input or output. The CLI reads one source file and stdin. It is not a sandbox.
 
-The public Go API is available on the development branch. It exposes a step limit, a deadline, a state budget, and host functions. It is not a sandbox and not a memory bound. A host function is trusted code and can add host capabilities. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
+The public Go API is available on the `dev` branch. It exposes a step limit, a deadline, a state budget, and host functions. It is not a sandbox and not a memory bound. A host function is trusted code and can add host capabilities. The CLI sets no step limit, deadline, or memory limit. Give `tanyaAngka` a finite input stream or external limits. It can retry until EOF.
 
 Do not expose the CLI to untrusted code. Run it in a separate process with OS memory and time limits, or in a WASM sandbox. See [SECURITY.md](SECURITY.md) for the reporting policy and the full boundary.
 
