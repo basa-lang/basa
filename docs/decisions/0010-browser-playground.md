@@ -12,7 +12,7 @@ A playground lets users try Basa without installing the CLI. Running user code o
 The playground is a local browser application:
 
 - The interpreter is built for `js/wasm`.
-- The browser runs each program with a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap.
+- The browser runs each program with a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap plus one newline byte.
 - The local server sends only `index.html`, `playground.js`, `wasm_exec.js`, and `basa.wasm`.
 - The server rejects non-regular files, non-GET and non-HEAD methods, and foreign Host headers on a loopback bind.
 - The server adds cache, content-type, frame, and CSP headers.

@@ -147,7 +147,7 @@ Example runtime error:
 Kesalahan runtime pada contoh.basa, baris 2, kolom 16:
     tampilkan(nilai[10])
                    ^
-Daftar hanya memiliki 3 elemen (indeks 0 sampai 2), sedangkan program meminta elemen ke-10.
+Daftar hanya memiliki 3 elemen (indeks 0 sampai 2), sedangkan indeks yang diminta adalah 10.
 Saran: Periksa kembali indeks yang digunakan.
 ```
 

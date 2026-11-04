@@ -2,12 +2,17 @@
 
 This file documents all notable changes to this project. The project uses semantic versioning for the implementation and a separate version for the language specification.
 
+## Language specification 1.1 - 2026-11-04
+
+- Added `nilai.ganti(indeks, nilai)` to replace one list element in place. Direct index assignment stays out.
+
 ## Unreleased
 
-- Added the approved charter and governance documents. They define the project purpose, priority order, feature budget, proposal process, release policy, security response, and maintainer growth.
-- Added a local browser WASM playground and a static allowlist server with security headers. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. CI builds the Wasm target.
+- Added the approved charter and governance policy for the language and project. The implementation version remains 0.1.0 and is not publicly released.
+- Aligned the public documentation with the approved charter, governance, the `dev` branch, and the current 1.1 language specification.
+- If the static type is known, the checker enforces parameter types at the call site.
+- Added a local browser WASM playground and a static allowlist server with security headers. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap plus one newline byte. CI builds the Wasm target.
 - Added host functions to `Config` and value constructors to `pkg/basa`. Added `Value.Index` and `Value.ListLength`. Host functions are trusted code outside the language limits.
-- Added `nilai.ganti(indeks, nilai)` to replace one list element in place. The language specification moves to 1.1. Direct index assignment stays out.
 - Added the public Go API in `pkg/basa`: `Config`, `Engine`, `Compile`, `Run`, `Program`, `Result`, opaque `Value`, public errors, and step, deadline, and state limits.
 - Added `Config.StateLimit`, constant-time state-unit accounting, a single-entry check cache, and unchanged-function registration deduplication.
 - Added checker base maps for initial globals and functions to avoid O(state) copies on stateful checks. Added a safe post-run check-cache update after an unchanged global state.

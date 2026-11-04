@@ -8,7 +8,7 @@ The implementation follows these constraints:
 
 - It uses the Go standard library only.
 - It builds one native binary for each target. The binary has no external runtime.
-- It is deterministic. The same source, input, and limits produce the same output and exit code.
+- A program that does not call a host function is deterministic for the same source, input, and limits. A deadline can stop at a different point.
 - The language has no network access and cannot read or write files. See [../SECURITY.md](../SECURITY.md) for the boundary.
 - The interpreter is single-threaded and starts no goroutines.
 - Each interpreter instance owns its own global scope. There is no shared mutable state between instances.
@@ -220,7 +220,7 @@ The tree-walking interpreter is small and easy to change. It is slower than a by
 
 One number type keeps the language small. The safe-integer rule prevents silent rounding above 2^53-1 while fractional and exponent forms stay available.
 
-Immutable strings and reference lists are predictable. `ganti` adds one checked mutation path without a general index assignment. P10 records the decision.
+Immutable strings and reference lists are predictable. `ganti` adds one checked mutation path without a general index assignment. Decision 0008 records the choice. P10 is implemented in version 1.1.
 
 Top-level functions only keep name resolution and hoisting simple. The language has no closures.
 

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The current development line is 0.1.x. The project has no public release yet. Reports apply to the current `main` and `dev` branches. The public Go API is on `dev` and is experimental. After the first public release, security fixes apply to the latest stable release.
+The current implementation version is 0.1.0. The project has no public release yet. Reports apply to the current `main` and `dev` branches. The public Go API is on `dev` and is experimental. After the first public release, security fixes apply to the latest stable release.
 
 ## Reporting a vulnerability
 
@@ -49,7 +49,7 @@ The public Go API in `pkg/basa` exposes `Config.StepLimit`, `Config.Deadline`, `
 
 The deadline is cooperative and does not cover parsing, checking, blocking host I/O, or every large value operation. `MaxEngineStateUnits` and `StateLimit` are symbol-table budgets, not memory bounds. `StepLimit` is not a memory bound. A program can allocate large values within the per-item limits. Neither control replaces process or WASM isolation.
 
-The browser playground runs the interpreter in browser WASM. Its local server sends static files only and does not execute user code. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap. The deadline does not cover parsing, checking, or every large value operation. A browser tab can still use memory for large values. Do not load the playground from an origin that holds sensitive data.
+The browser playground runs the interpreter in browser WASM. Its local server sends static files only and does not execute user code. A run has a 100,000-step limit, a 2-second execution deadline, and a 10 MiB output cap plus one newline byte. The deadline does not cover parsing, checking, or every large value operation. A browser tab can still use memory for large values. Do not load the playground from an origin that holds sensitive data.
 
 A fatal Go runtime failure, including out-of-memory termination, is outside interpreter control. The failure exits with code 2 and writes a `fatal error` line to stderr.
 

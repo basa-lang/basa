@@ -49,7 +49,7 @@ An accepted record is immutable, except for its status, a supersession note, and
 |---|---|---|---|
 | [0001](0001-language-identity.md) | Indonesian keywords and English types | Accepted | 2026-10-31 |
 | [0002](0002-go-reference-implementation.md) | Go reference implementation | Accepted | 2026-10-31 |
-| [0003](0003-frozen-v1-specification.md) | Frozen version 1.0 specification | Accepted. P10 superseded by 0008 | 2026-10-31 |
+| [0003](0003-frozen-v1-specification.md) | Frozen version 1.0 specification | Accepted. P10 implemented by 0008 | 2026-10-31 |
 | [0004](0004-documentation-structure.md) | Documentation structure | Accepted. Amended by 0011 | 2026-11-01 |
 | [0005](0005-branch-strategy.md) | Branch strategy | Accepted | 2026-11-01 |
 | [0006](0006-public-go-api.md) | Public Go API | Superseded by 0007 | 2026-11-01 |
