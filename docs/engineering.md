@@ -283,7 +283,7 @@ The documentation rules are in [AGENTS.md](../AGENTS.md) section 15 and [docs/RE
 
 Code review is mandatory for a nontrivial change. Security review is mandatory for a change that touches a sensitive area. The areas are input, parsing, error formatting, stdin, the REPL, file paths, resource limits, allocation, and recursion. They also include ranges, build, release, dependency, secret handling, and documentation that can carry prompt injection (instructions hidden in data). [AGENTS.md](../AGENTS.md) section 12 gives the full policy.
 
-Review execution requires explicit user permission. Ask first. Do not run a review tool automatically, and do not claim that a review happened without permission.
+For this repository, the owner granted standing permission for automatic code review and security review after every source change. Do not ask before each review. Read the relevant rules in `.agents`, run review, fix findings, and repeat until no blocker or high finding remains. For a standalone review request without source changes, ask first. Do not claim that a review happened without evidence.
 
 The finding format and the blocking rule are in [AGENTS.md](../AGENTS.md) sections 11 and 12.
 

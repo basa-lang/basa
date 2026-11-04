@@ -12,13 +12,15 @@ Current status: early development, version 0.1.0. The language specification is 
 
 For an authoritative answer, use this order:
 
-1. [docs/design.md](docs/design.md) for language semantics and user-visible behavior.
-2. [docs/grammar.ebnf](docs/grammar.ebnf) for production syntax. [docs/design.md](docs/design.md) defines the lexical rules, precedence, and conventions that the grammar cannot express.
-3. [docs/architecture.md](docs/architecture.md) for implementation structure.
-4. [docs/testing.md](docs/testing.md) for test coverage and evidence.
-5. [docs/engineering.md](docs/engineering.md) for workflow, branches, and release.
-6. [README.md](README.md) for public identity and quick start.
-7. [tests/](tests) for executable behavior.
+1. [docs/charter.md](docs/charter.md) for purpose, users, priority order, non-goals, and feature gates.
+2. [docs/governance.md](docs/governance.md) for roles, proposals, feature budget, releases, and security response.
+3. [docs/design.md](docs/design.md) for language semantics and user-visible behavior.
+4. [docs/grammar.ebnf](docs/grammar.ebnf) for production syntax. [docs/design.md](docs/design.md) defines the lexical rules, precedence, and conventions that the grammar cannot express.
+5. [docs/architecture.md](docs/architecture.md) for implementation structure.
+6. [docs/testing.md](docs/testing.md) for test coverage and evidence.
+7. [docs/engineering.md](docs/engineering.md) for workflow, branches, and release.
+8. [README.md](README.md) for public identity and quick start.
+9. [tests/](tests) for executable behavior.
 
 If documentation and tests disagree, the tests describe current behavior. The disagreement is a bug. Resolve it in the specification, the code, or both. Never silently choose one side.
 
@@ -73,6 +75,8 @@ If a user request conflicts with these rules, state the conflict and ask for a d
 ├── LICENSE                    Apache License 2.0
 ├── docs/                      Knowledge base
 │   ├── README.md              Documentation index
+│   ├── charter.md             Purpose, priority order, and feature gates
+│   ├── governance.md          Roles, proposals, releases, and security response
 │   ├── design.md              Language design and semantics
 │   ├── grammar.ebnf           Normative syntax
 │   ├── architecture.md        Pipeline, packages, and limits
@@ -200,7 +204,7 @@ The test rules are in [docs/testing.md](docs/testing.md) section 7. In short:
 
 Code review is mandatory for a nontrivial change. Examples are a new feature, a semantic change, a parser or checker change, a security-sensitive change, and a change that touches multiple packages.
 
-Review execution requires explicit user permission. The AI agent must ask before running any code review tool, slash command, or external reviewer. It can explain why a review is needed and wait. It must not run the review, simulate the review, or claim that a review happened without permission.
+For this repository, the owner granted standing permission for automatic code review after every source change. Do not ask before each review. Read the relevant rules in `.agents`, run review, fix findings, and repeat until no blocker or high finding remains. For a standalone review request without source changes, ask before running the review tool. Do not claim that a review happened without evidence.
 
 If a review tool is unavailable, do a structured self-review with the checklist in section 17. Label it clearly as a self-review, not an independent review.
 
@@ -214,11 +218,11 @@ Security review is mandatory for a change that touches any of these areas:
 - stdin, the REPL, prompts, or interactive input.
 - File paths, file reading, or CLI argument handling.
 - Resource limits, allocation, recursion, or range construction.
-- A future sandbox, playground, package manager, network access, or file output.
+- A sandbox, playground, package manager, network access, or file output.
 - Build, release, dependency, or secret handling.
 - Documentation or tooling that can carry prompt injection (instructions hidden in data).
 
-Security review execution also requires explicit user permission. Ask first. Do not run it automatically.
+For this repository, the owner granted standing permission for automatic security review of a change that touches this area. Do not ask before each review. Read the relevant rules in `.agents`, run the review, fix findings, and repeat until no blocker or high finding remains. For a standalone review request without source changes, ask first.
 
 The security reviewer must examine at least these points:
 
@@ -286,6 +290,8 @@ Each file owns one area:
 
 | File | Owns |
 |---|---|
+| `docs/charter.md` | Purpose, priorities, and feature gates |
+| `docs/governance.md` | Roles, proposals, and release policy |
 | `docs/design.md` | Semantics |
 | `docs/grammar.ebnf` | Production syntax |
 | `docs/architecture.md` | Implementation |
@@ -362,6 +368,8 @@ Security review checklist:
 | [CHANGELOG.md](CHANGELOG.md) | Version history and unreleased changes |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting and security scope |
 | [docs/README.md](docs/README.md) | Documentation index and source-of-truth map |
+| [docs/charter.md](docs/charter.md) | Purpose, priority order, non-goals, and feature gates |
+| [docs/governance.md](docs/governance.md) | Roles, proposals, feature budget, releases, and security response |
 | [docs/design.md](docs/design.md) | Language design and semantics |
 | [docs/grammar.ebnf](docs/grammar.ebnf) | Normative syntax |
 | [docs/architecture.md](docs/architecture.md) | Pipeline, package map, and enforcement points |

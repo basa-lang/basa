@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-01
+- Amended by: [0011](0011-charter-and-governance.md), which adds `docs/charter.md` and `docs/governance.md` as policy owners
 
 ## Context
 

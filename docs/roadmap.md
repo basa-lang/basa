@@ -27,10 +27,11 @@ The order is:
 | Work | Status | Notes |
 |---|---|---|
 | Documentation knowledge base | Done | Root files, `docs/` structure, and decision records |
+| Charter and governance | Approved | Purpose, priority order, feature budget, proposal process, security response, and maintainer rules |
 | Public Go API | Implemented on `dev`, not released | `pkg/basa` with config, engine, compile, run, host functions, opaque values, errors, tests, and fuzzing |
 | Test levels and CI expansion | Done for the current scope | Public API tests, fuzzing, markdownlint, link checks, and race with cgo run in CI. Staticcheck and gosec are still planned. |
 | Branch strategy | Defined | `main`, `dev`, `staging`, and temporary work branches |
-| Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish |
+| Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish. SBOM, signed artifacts, and a reproducible build are goals for the first public release. |
 
 The public API is experimental until implementation version 1.0. It is implemented on the development branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, host functions, the opaque `Value`, public errors, and limits. See [embedding.md](embedding.md) for the API.
 
@@ -60,6 +61,7 @@ User evidence can change the order. A feature that adds a security boundary, suc
 | Formatter | Keep a consistent style | Needs a stable syntax tree and a style decision |
 | Linter | Catch common mistakes | Needs a rule set and false-positive testing |
 | Editor syntax highlighting | Make the language easier to read | A grammar file for common editors |
+| Indonesian learner guide | Help a beginner with limited English | Companion guide for the core concepts, examples, and exercises |
 | Source-to-source compiler to Python | Offer a bridge for users who move beyond Basa | Reuses the lexer, parser, and checker |
 
 The playground is not a server-side interpreter. User programs can consume CPU and memory by design. The playground must use process isolation with OS memory and time limits, or a browser sandbox. See [embedding.md](embedding.md) section 4.
@@ -109,7 +111,7 @@ A feature that cannot meet these steps stays out of the language.
 |---|---|
 | Language specification | Version 1.1, no public release yet |
 | Reference implementation | Version 0.1.0, tree-walking interpreter |
-| Documentation | Knowledge base is complete. Markdown lint and link checks run locally. CI enforcement is planned. |
+| Documentation | Knowledge base is complete. Markdown lint and link checks run in CI. |
 | Public API | Implemented on the development branch, not released |
 | Test and CI expansion | Current scope complete |
 | Language features | Version 1.1 is deliberately small. Phase 1 lists the next work. |
