@@ -7,7 +7,7 @@ This document explains how to build, change, test, review, and release Basa. It 
 - Go 1.22 or newer. Release builds use Go 1.27.3.
 - Git.
 - Python 3 for the release tag validator, release packaging, prerelease detection, and the documentation link checker.
-- Node.js for the local Markdown lint gate. CI enforcement is planned.
+- Node.js for the local and CI Markdown lint gate.
 - A C compiler for a local race detector run. CI runs the race gate.
 
 The project uses the Go standard library only. It has no package manager and no runtime dependency.

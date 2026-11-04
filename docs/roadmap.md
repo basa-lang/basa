@@ -33,7 +33,7 @@ The order is:
 | Branch strategy | Defined | `main`, `dev`, `staging`, and temporary work branches |
 | Release hardening | Done in the Unreleased section | Checksums, attestations, pinned toolchain, draft-first publish. SBOM, signed artifacts, and a reproducible build are goals for the first public release. |
 
-The public API is experimental until implementation version 1.0. It is implemented on the development branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, host functions, the opaque `Value`, public errors, and limits. See [embedding.md](embedding.md) for the API.
+The public API is experimental until implementation version 1.0. It is implemented on the `dev` branch. It covers the stateful engine, the stateless helper, `Compile`, `Program`, `Result`, host functions, the opaque `Value`, public errors, and limits. See [embedding.md](embedding.md) for the API.
 
 ## 4. Phase 1: language core
 
@@ -112,7 +112,7 @@ A feature that cannot meet these steps stays out of the language.
 | Language specification | Version 1.1, no public release yet |
 | Reference implementation | Version 0.1.0, tree-walking interpreter |
 | Documentation | Knowledge base is complete. Markdown lint and link checks run in CI. |
-| Public API | Implemented on the development branch, not released |
+| Public API | Implemented on the `dev` branch, not released |
 | Test and CI expansion | Current scope complete |
 | Language features | Version 1.1 is deliberately small. Phase 1 lists the next work. |
 | Frameworks | Not started. They wait for a stable language and ecosystem. |

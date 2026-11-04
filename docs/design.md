@@ -547,7 +547,7 @@ An additive language feature can appear in a minor release. Removing behavior, c
 
 If a valid program can observe a limit change, the change is semantic.
 
-The public Go API is in `pkg/basa` on the development branch. It is experimental until implementation version 1.0. See [embedding.md](embedding.md).
+The public Go API is in `pkg/basa` on the `dev` branch. It is experimental until implementation version 1.0. See [embedding.md](embedding.md).
 
 ## 11. Not in version 1.1
 

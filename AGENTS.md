@@ -6,7 +6,7 @@ This file is the operating handbook for every AI agent that works in this reposi
 
 Basa is a programming language with Indonesian keywords and English technical terms for types. The reference implementation is a tree-walking interpreter (it runs the syntax tree directly) written in Go. It has a CLI (command-line interface) and a REPL (read-eval-print loop). It also has a conformance test suite (tests that compare the implementation with the specification).
 
-Current status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. See [README.md](README.md) for the public status and the public API status.
+Current status: early development, version 0.1.0. The language specification is at version 1.1 and has no public release yet. The charter and governance are approved. See [README.md](README.md) for the public status and the public API status.
 
 ## 2. Sources of truth
 
@@ -31,7 +31,7 @@ If documentation and tests disagree, the tests describe current behavior. The di
 - Do not claim verification that you did not perform. Never say that tests, builds, benchmarks, or reviews passed unless the command ran and you observed the output.
 - Use evidence, not intent. Completion requires commands, output, and artifacts. A plan is not completion.
 - Ask before a destructive action. Deleting files, rewriting history, force pushing, dropping data, or changing a public interface requires explicit approval.
-- Reviews require permission. An AI agent must obtain explicit user permission before running any code review or security review tool. See sections 11 and 12.
+- Reviews follow the repository policy in sections 11 and 12. The owner granted standing permission for automatic review after every source change. A standalone review request without source changes needs explicit permission.
 - Never commit or push unless the user asks. Creating commits, tags, branches, or pull requests is the user's decision.
 - Do not rewrite the identity files without approval. `README.md` and `AGENTS.md` are the public identity and knowledge base. Changes to them require explicit user approval, even after an earlier approval.
 - Never expose secrets. Do not print, log, commit, or copy credentials, tokens, keys, or private data. Do not invent credentials or endpoints.
@@ -273,8 +273,8 @@ A change is complete only after all applicable items are true:
 - The binary builds and runs a real program.
 - User-facing errors follow the five-part format in [docs/design.md](docs/design.md) section 6 and use the correct kind.
 - Documentation and examples match the implementation.
-- You completed the code review with explicit permission.
-- For a change that triggers a security review, you completed it with explicit permission.
+- You completed the code review under the repository review policy.
+- For a change that triggers a security review, you completed it under the repository security review policy.
 - No secret, credential, or private data is present.
 - No unrelated change is included.
 
